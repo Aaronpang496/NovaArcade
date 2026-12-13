@@ -96,13 +96,35 @@ export async function fetchApprovedCommunityGames(fallbackCoverFn) {
     return { games: [], error: 'Cloud service unavailable.' };
   }
   try {
-    const { data, error } = await sb
-      .from('community_games')
-      .select('*')
-      .eq('status', 'approved')
-      .limit(60);
+    const approvalFilters = [
+      { column: 'status', value: 'approved' },
+      { column: 'approval_status', value: 'approved' },
+      { column: 'moderation_status', value: 'approved' },
+      { column: 'is_approved', value: true },
+      { column: 'approved', value: true }
+    ];
+    let data;
+    let approvalColumnFound = false;
 
-    if (error) throw error;
+    for (const filter of approvalFilters) {
+      const { data: rows, error } = await sb
+        .from('community_games')
+        .select('*')
+        .eq(filter.column, filter.value)
+        .limit(60);
+
+      if (!error) {
+        data = rows;
+        approvalColumnFound = true;
+        break;
+      }
+
+      if (getMissingColumnName(error) !== filter.column) throw error;
+    }
+
+    if (!approvalColumnFound) {
+      throw new Error('Community games table needs an approval column (status, approval_status, moderation_status, is_approved, or approved).');
+    }
 
     const rows = data || [];
     if (rows.length && !getCommunityGameUrlColumn(rows[0])) {
