@@ -584,6 +584,18 @@ const sb = window.supabase
   ? window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY)
   : null;
 
+function isMissingFeaturedColumn(error) {
+  const message = [error?.message, error?.details, error?.hint]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  return message.includes('featured') && (
+    message.includes('column') ||
+    error?.code === '42703' ||
+    error?.code === 'PGRST204'
+  );
+}
+
 async function getCurrentUser() {
   if (!sb) return null;
   const { data } = await sb.auth.getSession();
@@ -648,12 +660,21 @@ async function fetchApprovedCommunityGames(fallbackCoverFn) {
     return { games: [], error: 'Cloud service unavailable.' };
   }
   try {
-    const { data, error } = await sb
+    let { data, error } = await sb
       .from('community_games')
       .select('id, title, category, featured, icon, url, developer, status, created_at')
       .eq('status', 'approved')
       .order('created_at', { ascending: false })
       .limit(60);
+
+    if (error && isMissingFeaturedColumn(error)) {
+      ({ data, error } = await sb
+        .from('community_games')
+        .select('id, title, category, icon, url, developer, status, created_at')
+        .eq('status', 'approved')
+        .order('created_at', { ascending: false })
+        .limit(60));
+    }
 
     if (error) throw error;
 
@@ -718,23 +739,35 @@ async function submitCommunityGame(
     user.user_metadata?.full_name ||
     (user.email ? user.email.split('@')[0] : 'Creator');
 
-  const { data, error } = await sb
+  const submission = {
+    title: cleanTitle.slice(0, 60),
+    category: sanitizeCategory(category),
+    icon: finalIconUrl,
+    url: urlCheck.url,
+    normalized_url: urlCheck.url,
+    developer: String(devName).slice(0, 40),
+    user_id: user.id,
+    status: 'pending'
+  };
+
+  let { data, error } = await sb
     .from('community_games')
     .insert([
       {
-        title: cleanTitle.slice(0, 60),
-        category: sanitizeCategory(category),
+        ...submission,
         featured: Boolean(featured),
-        icon: finalIconUrl,
-        url: urlCheck.url,
-        normalized_url: urlCheck.url,
-        developer: String(devName).slice(0, 40),
-        user_id: user.id,
-        status: 'pending'
       }
     ])
     .select('id, status')
     .single();
+
+  if (error && isMissingFeaturedColumn(error)) {
+    ({ data, error } = await sb
+      .from('community_games')
+      .insert([submission])
+      .select('id, status')
+      .single());
+  }
 
   if (error) {
     if (error.code === '23505') {
