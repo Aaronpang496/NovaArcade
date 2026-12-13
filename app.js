@@ -2,8 +2,7 @@ import { APP_CONFIG } from './config.js';
 import { DEFAULT_GAMES } from './catalog-data.js';
 import {
   sanitizeCategory,
-  validateAndNormalizeGameUrl,
-  validateCoverImageFile
+  validateAndNormalizeGameUrl
 } from './security.js';
 import { modalManager } from './accessibility.js';
 import {
@@ -13,7 +12,7 @@ import {
   signInWithEmail,
   signUpWithEmail,
   signOutUser,
-  fetchApprovedCommunityGames,
+  fetchCommunityGames,
   submitCommunityGame,
   fetchAllGameStats,
   toggleGameLikeInDb,
@@ -37,7 +36,6 @@ let currentGame = null;
 let isTheaterMode = false;
 let currentUser = null;
 let pendingPostAuthAction = null;
-let selectedCoverFile = null;
 let isLoadingCloud = true;
 let cloudLoadError = null;
 
@@ -280,17 +278,13 @@ function openPublishModal() {
     return;
   }
   const modal = document.getElementById('publishModal');
-  selectedCoverFile = null;
   document.getElementById('publishForm').reset();
   showPublishError('');
-  const autoThumb = generateAutoThumbnailDataUrl('Nova Game', 'Action');
-  document.getElementById('pubIconPreview').src = autoThumb;
-  document.getElementById('submitPublishBtn').textContent = 'Submit for Review';
+  document.getElementById('submitPublishBtn').textContent = 'Publish Live Now';
   modalManager.open(modal, { displayStyle: 'flex' });
 }
 
 function closePublishModal() {
-  selectedCoverFile = null;
   showPublishError('');
   modalManager.close(document.getElementById('publishModal'));
 }
@@ -374,7 +368,7 @@ function renderPortalGrid() {
     } else if (activeCategory === 'Recent') {
       matchesCat = recentIds.includes(g.id);
     } else if (activeCategory === 'Community Live') {
-      // Strictly show cloud-approved games under Community Live (exclude local drafts)
+      // Community Live contains games returned by the cloud table.
       matchesCat = Boolean(g.isCloud);
     } else if (activeCategory !== 'All Games') {
       matchesCat = g.category === activeCategory;
@@ -601,7 +595,7 @@ async function syncStatsAndCloudCatalog() {
   updateCloudStatusBanner();
 
   const [cloudRes, statsRes] = await Promise.all([
-    fetchApprovedCommunityGames(generateAutoThumbnailDataUrl),
+    fetchCommunityGames(generateAutoThumbnailDataUrl),
     fetchAllGameStats(currentUser?.id || null)
   ]);
 
@@ -631,27 +625,18 @@ async function handlePublishSubmit(e) {
   const title = document.getElementById('pubTitleInput').value.trim();
   const rawUrl = document.getElementById('pubUrlInput').value.trim();
   const category = sanitizeCategory(document.getElementById('pubCategorySelect').value);
-  const featured = document.getElementById('pubFeaturedCheckbox').checked;
-  const coverUrlInput = document.getElementById('pubIconUrlInput').value.trim();
 
   const submitBtn = document.getElementById('submitPublishBtn');
   submitBtn.disabled = true;
-  submitBtn.textContent = selectedCoverFile ? 'Uploading Cover...' : 'Submitting...';
+  submitBtn.textContent = 'Publishing...';
 
   const result = await submitCommunityGame(
-    {
-      title,
-      rawUrl,
-      category,
-      featured,
-      coverFile: selectedCoverFile,
-      coverUrlInput
-    },
+    { title, rawUrl, category },
     currentUser
   );
 
   submitBtn.disabled = false;
-  submitBtn.textContent = 'Submit for Review';
+  submitBtn.textContent = 'Publish Live Now';
 
   if (!result.ok) {
     showPublishError(result.error);
@@ -659,13 +644,9 @@ async function handlePublishSubmit(e) {
   }
 
   closePublishModal();
-  if (result.status === 'approved') {
-    showToast(`"${title}" is now live in Community Live!`);
-    await syncStatsAndCloudCatalog();
-  } else {
-    showToast(`"${title}" submitted for review! It will appear once approved.`);
-  }
-  addXp(100, 'Submitted a community game!');
+  showToast(`"${title}" is now live in Community Live!`);
+  await syncStatsAndCloudCatalog();
+  addXp(100, 'Published a game!');
   switchMainView('portal');
 }
 
@@ -866,41 +847,6 @@ function bindEvents() {
   document.getElementById('closePublishModalBtn').addEventListener('click', closePublishModal);
   document.getElementById('cancelPublishBtn').addEventListener('click', closePublishModal);
   document.getElementById('publishForm').addEventListener('submit', handlePublishSubmit);
-
-  document.getElementById('regenCoverBtn').addEventListener('click', () => {
-    selectedCoverFile = null;
-    document.getElementById('pubIconFileInput').value = '';
-    document.getElementById('pubIconUrlInput').value = '';
-    const titleVal = document.getElementById('pubTitleInput').value.trim() || 'Nova Game';
-    const catVal = document.getElementById('pubCategorySelect').value;
-    document.getElementById('pubIconPreview').src = generateAutoThumbnailDataUrl(titleVal, catVal);
-  });
-
-  document.getElementById('pubIconUrlInput').addEventListener('input', (e) => {
-    const val = e.target.value.trim();
-    if (val && validateAndNormalizeGameUrl(val).ok) {
-      selectedCoverFile = null;
-      document.getElementById('pubIconFileInput').value = '';
-      document.getElementById('pubIconPreview').src = val;
-    }
-  });
-
-  document.getElementById('pubIconFileInput').addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const check = validateCoverImageFile(file);
-    if (!check.ok) {
-      showPublishError(check.error);
-      e.target.value = '';
-      selectedCoverFile = null;
-      return;
-    }
-    showPublishError('');
-    selectedCoverFile = file;
-    document.getElementById('pubIconUrlInput').value = '';
-    const objectUrl = URL.createObjectURL(file);
-    document.getElementById('pubIconPreview').src = objectUrl;
-  });
 
   document.getElementById('reportGameBtn').addEventListener('click', openReportModal);
   document.getElementById('closeReportModalBtn').addEventListener('click', closeReportModal);
