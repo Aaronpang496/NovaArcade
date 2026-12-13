@@ -86,21 +86,12 @@ export async function fetchApprovedCommunityGames(fallbackCoverFn) {
     return { games: [], error: 'Cloud service unavailable.' };
   }
   try {
-    let { data, error } = await sb
+    const { data, error } = await sb
       .from('community_games')
-      .select('id, title, category, featured, icon, url, developer, status, created_at')
+      .select('id, title, category, icon, url, developer, status, created_at')
       .eq('status', 'approved')
       .order('created_at', { ascending: false })
       .limit(60);
-
-    if (error && isMissingFeaturedColumn(error)) {
-      ({ data, error } = await sb
-        .from('community_games')
-        .select('id, title, category, icon, url, developer, status, created_at')
-        .eq('status', 'approved')
-        .order('created_at', { ascending: false })
-        .limit(60));
-    }
 
     if (error) throw error;
 
