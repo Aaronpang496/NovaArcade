@@ -44,7 +44,7 @@ export async function fetchCommunityGames(fallbackCoverFn) {
   try {
     const { data, error } = await sb
       .from('community_games')
-      .select('id, creator_id, creator_name, title, category, external_url, created_at')
+      .select('id, creator_name, title, category, external_url, created_at')
       .order('created_at', { ascending: false })
       .limit(60);
 
@@ -74,7 +74,14 @@ export async function fetchCommunityGames(fallbackCoverFn) {
 
     return { games, error: null };
   } catch (err) {
-    return { games: [], error: err?.message || 'Failed to load community games.' };
+    const message = err?.message || 'Failed to load community games.';
+    if (err?.code === '42501' || /permission denied for table community_games/i.test(message)) {
+      return {
+        games: [],
+        error: 'Supabase denied access to community_games. Grant public SELECT access and add the matching RLS read policy in Supabase.'
+      };
+    }
+    return { games: [], error: message };
   }
 }
 
@@ -132,6 +139,9 @@ export async function fetchAllGameStats(userId) {
         : Promise.resolve({ data: [] })
     ]);
 
+    const failedResult = [summaryRes, userLikesRes, userRatingsRes].find((result) => result.error);
+    if (failedResult) throw failedResult.error;
+
     const statsByGame = {};
     (summaryRes.data || []).forEach((row) => {
       statsByGame[row.game_id] = {
@@ -152,8 +162,13 @@ export async function fetchAllGameStats(userId) {
     });
 
     return { statsByGame, userLikes, userRatings };
-  } catch {
-    return { statsByGame: {}, userLikes: {}, userRatings: {} };
+  } catch (err) {
+    return {
+      statsByGame: {},
+      userLikes: {},
+      userRatings: {},
+      error: err?.message || 'Failed to load game stats.'
+    };
   }
 }
 
