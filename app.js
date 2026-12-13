@@ -228,7 +228,7 @@ function updateCloudStatusBanner() {
       'mb-3 text-xs font-bold text-sky-200 bg-slate-950/75 border border-sky-400/30 rounded-2xl px-4 py-2';
     banner.classList.remove('hidden');
   } else if (cloudLoadError) {
-    banner.textContent = `Cloud sync warning: ${cloudLoadError} (showing built-in catalog)`;
+    banner.textContent = `Cloud sync warning: ${cloudLoadError}`;
     banner.className =
       'mb-3 text-xs font-bold text-amber-300 bg-amber-950/70 border border-amber-400/40 rounded-2xl px-4 py-2';
     banner.classList.remove('hidden');
@@ -601,7 +601,10 @@ async function syncStatsAndCloudCatalog() {
 
   isLoadingCloud = false;
   cloudGames = cloudRes.games;
-  cloudLoadError = cloudRes.error;
+  const cloudErrors = [];
+  if (cloudRes.error) cloudErrors.push(`Community games: ${cloudRes.error}`);
+  if (statsRes.error) cloudErrors.push(`Game stats: ${statsRes.error}`);
+  cloudLoadError = cloudErrors.join(' | ') || null;
   statsByGame = statsRes.statsByGame;
   userLikes = statsRes.userLikes;
   userRatings = statsRes.userRatings;
