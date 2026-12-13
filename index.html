@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NovaArcade — Instant Web & Mobile Arcade</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+html, body { max-width: 100%; overflow-x: hidden; margin: 0; padding: 0; }
+body { min-height: 100vh; font-family: 'Inter', system-ui, -apple-system, sans-serif; background: linear-gradient(155deg, #0ea5e9 0%, #2563eb 42%, #1e1b4b 100%); background-attachment: fixed; color: #f8fafc; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
+.poki-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-rows: 140px; grid-auto-flow: dense; gap: 12px; }
+@media (min-width: 640px) { .poki-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); grid-auto-rows: 168px; gap: 16px; } }
+@media (min-width: 1024px) { .poki-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); grid-auto-rows: 180px; gap: 18px; } }
+.tile-featured { grid-column: span 2; grid-row: span 2; }
+.game-tile { position: relative; border-radius: 18px; overflow: hidden; background: #0f172a; border: 3px solid rgba(255, 255, 255, 0.92); box-shadow: 0 10px 24px -4px rgba(15, 23, 42, 0.35); cursor: pointer; transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease, border-color 0.24s ease; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.game-tile:hover { transform: translateY(-6px) scale(1.035); box-shadow: 0 20px 36px -6px rgba(14, 165, 233, 0.55); border-color: #38bdf8; z-index: 10; }
+.game-tile:active { transform: scale(0.97); }
+.game-tile img.tile-cover { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.32s ease; pointer-events: none; }
+.game-tile:hover img.tile-cover { transform: scale(1.06); }
+.tile-label-bar { position: absolute; inset: 0; background: linear-gradient(to top, rgba(15, 23, 42, 0.92) 0%, rgba(15, 23, 42, 0.38) 38%, rgba(15, 23, 42, 0) 68%); display: flex; flex-direction: column; justify-content: flex-end; padding: 12px; opacity: 0.95; transition: opacity 0.2s ease; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.cinema-glow { box-shadow: 0 0 0 2px rgba(56,189,248,0.35), 0 30px 80px -10px rgba(14, 165, 233, 0.45), 0 0 120px -20px rgba(99, 102, 241, 0.35); }
+.theater-mode-active #playerSidebar { display: none !important; }
+#gameFrameWrapper, #gameIframe { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
+</style>
+</head>
+<body class="flex flex-col pb-12 w-full">
+<!-- TOP HEADER -->
+<header class="sticky top-0 z-40 w-full bg-slate-950/90 backdrop-blur-xl border-b border-white/15 shadow-lg">
+<div class="max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+<div class="flex flex-wrap items-center justify-between gap-2 w-full md:w-auto">
+<button type="button" id="brandHomeBtn" aria-label="NovaArcade Home" class="flex items-center gap-2 group text-left">
+<div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-sky-400 via-indigo-500 to-fuchsia-500 p-[2px] shadow-md group-hover:scale-105 transition-transform shrink-0">
+<div class="w-full h-full bg-slate-950 rounded-[10px] sm:rounded-[14px] flex items-center justify-center">
+<svg class="w-4 h-4 sm:w-6 sm:h-6 text-sky-300 group-hover:rotate-45 transition-transform duration-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" fill="currentColor" fill-opacity="0.25"></path><circle cx="12" cy="12" r="2.6" fill="#38bdf8" stroke="none"></circle></svg>
+</div>
+</div>
+<div>
+<div class="flex items-center gap-1"><span class="font-black text-base sm:text-xl tracking-tight text-white">NovaArcade</span><span class="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-sky-400/20 text-sky-300 border border-sky-400/30">Touch</span></div>
+<p class="hidden sm:block text-[11px] text-sky-200/80 -mt-0.5">Instant Web & Mobile Arcade</p>
+</div>
+</button>
+<div class="flex items-center gap-1.5 flex-wrap">
+<button type="button" id="navPortalBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition bg-sky-400 text-slate-950 shadow-md">
+<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"></rect><path d="M6 12h4"></path><path d="M8 10v4"></path><circle cx="15" cy="11" r="1" fill="currentColor"></circle><circle cx="18" cy="13" r="1" fill="currentColor"></circle></svg>
+<span>Arcade</span>
+</button>
+<button type="button" id="resumeGameHeaderBtn" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition bg-emerald-400 text-slate-950 hover:bg-emerald-300 shadow-md">
+<span>Resume Game</span>
+</button>
+<div id="nova-auth-area" class="flex items-center gap-1">
+<button type="button" id="nova-login-btn" onclick="openAuthModal()" class="px-2.5 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-extrabold border-0 cursor-pointer">
+Sign In
+</button>
+<span id="nova-user-badge" style="display:none;" class="px-2 py-1 rounded-xl bg-slate-900 border border-indigo-400/30 text-indigo-300 font-bold text-xs max-w-[95px] truncate"></span>
+<button type="button" id="nova-logout-btn" onclick="novaLogout()" aria-label="Sign out" style="display:none;" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-500/80 text-white text-xs font-bold border-0 cursor-pointer">
+Exit
+</button>
+</div>
+</div>
+</div>
+<div class="w-full md:flex-1 md:max-w-md flex items-center gap-2">
+<div class="relative w-full">
+<label for="searchInput" class="sr-only">Search games or genres</label>
+<svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+<input id="searchInput" type="text" placeholder="Search games or genres..." class="w-full bg-slate-900/95 border border-white/15 focus:border-sky-400 rounded-2xl pl-10 pr-4 py-2 text-xs sm:text-sm text-white placeholder-slate-400 transition" />
+</div>
+</div>
+</div>
+</header>
+
+<div id="toastContainer" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+<!-- PORTAL VIEW -->
+<main id="portalView" class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-4">
+<div class="bg-gradient-to-r from-indigo-950/90 via-slate-900/90 to-sky-950/90 border border-sky-400/30 rounded-2xl p-3 sm:p-4 mb-4 flex flex-wrap items-center justify-between gap-3 backdrop-blur-md shadow-lg">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center shrink-0 text-sky-300">
+<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+</div>
+<div class="min-w-0">
+<div class="flex flex-wrap items-center gap-2">
+<span class="text-xs font-black uppercase tracking-wider text-sky-300">Arcade Rank & XP</span>
+<span id="playerXpBadge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">0 XP • Rookie</span>
+<span id="dailyStreakBadge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">Day 1 Streak</span>
+</div>
+<p class="text-xs text-slate-300 mt-0.5">Play games, rate tiles, or submit a game URL to earn Arcade XP.</p>
+</div>
+</div>
+<button type="button" id="openPublishModalBtn" class="inline-flex items-center gap-1.5 text-xs font-black px-4 py-2 rounded-xl bg-emerald-400 text-slate-950 hover:bg-emerald-300 shadow-lg transition active:scale-95 shrink-0">
+<span>+ Submit Game URL</span>
+</button>
+</div>
+
+<!-- Category & Sort Bar -->
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4 w-full">
+<div id="categoryBar" role="tablist" aria-label="Game categories" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 max-w-full"></div>
+<div class="flex items-center gap-2 ml-auto">
+<label for="sortSelect" class="sr-only">Sort games</label>
+<select id="sortSelect" class="bg-slate-950/70 border border-white/20 text-white text-xs font-bold px-3 py-2 rounded-2xl">
+<option value="default">Sort: Featured</option>
+<option value="rating">Sort: Top Rated</option>
+<option value="likes">Sort: Most Liked</option>
+<option value="az">Sort: A to Z</option>
+</select>
+<span id="gameCountBadge" class="text-xs font-extrabold text-white bg-slate-950/55 border border-white/20 px-3.5 py-2 rounded-2xl backdrop-blur-md">0 Games Live</span>
+</div>
+</div>
+
+<section id="pokiGrid" class="poki-grid w-full" aria-label="NovaArcade Games Library"></section>
+
+<div id="emptySearchState" class="hidden flex-col items-center justify-center py-20 text-center bg-slate-950/50 rounded-3xl border border-white/15 backdrop-blur-md">
+<h3 class="text-lg font-extrabold text-white">No matching games found</h3>
+<p class="text-sm text-sky-200 mt-1 mb-4">Clear your search or category filter to browse all arcade titles.</p>
+<button type="button" id="resetFiltersBtn" class="px-5 py-2.5 rounded-2xl bg-sky-400 text-slate-950 text-sm font-black">Show All Games</button>
+</div>
+</main>
+
+<!-- PLAYER VIEW -->
+<section id="playerView" class="hidden flex-1 max-w-[1780px] w-full mx-auto px-2 sm:px-4 py-3" aria-label="Game Player">
+<div class="flex flex-col lg:flex-row gap-4 w-full">
+<div class="flex-1 flex flex-col min-w-0">
+<div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+<button type="button" id="backToArcadeBtn" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white text-slate-950 hover:bg-sky-100 text-xs sm:text-sm font-black shadow-md transition active:scale-95">
+<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+<span>Back to Arcade</span>
+</button>
+<div class="flex items-center gap-2 flex-wrap">
+<span id="playerCategoryBadge" class="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-slate-950/70 text-sky-300 border border-white/20">Action</span>
+<button type="button" id="theaterModeBtn" aria-pressed="false" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white border border-white/15 transition">
+<svg class="w-3.5 h-3.5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect></svg>
+<span>Theater</span>
+</button>
+<button type="button" id="openExternalBtn" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-white shadow-md transition">
+<span>New Tab</span>
+<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+</button>
+</div>
+</div>
+
+<!-- Responsive Game Frame -->
+<div id="gameFrameWrapper" class="cinema-glow relative w-full h-[62vh] sm:h-[72vh] lg:h-[78vh] min-h-[380px] max-h-[860px] bg-slate-950 rounded-t-3xl overflow-hidden border-2 border-white/25">
+<iframe id="gameIframe" title="Active Game Player" class="w-full h-full border-0 block bg-slate-950" allow="autoplay; fullscreen; gamepad; accelerometer; gyroscope" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock"></iframe>
+</div>
+
+<div class="bg-slate-950/90 border-x-2 border-b-2 border-white/25 rounded-b-3xl px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-xl">
+<div class="flex items-center gap-3.5 min-w-0">
+<div id="playerIconBox" class="w-12 h-12 rounded-2xl overflow-hidden bg-slate-800 shrink-0 border-2 border-white/30"></div>
+<div class="min-w-0">
+<h1 id="playerGameTitle" class="text-base sm:text-lg font-black text-white leading-tight truncate">Game Title</h1>
+<p id="playerGameSubtitle" class="text-xs text-sky-300 font-medium">By Developer • NovaArcade Verified</p>
+</div>
+</div>
+
+<!-- Star Rating & Action Buttons -->
+<div class="flex flex-wrap items-center gap-2.5">
+<div class="flex items-center gap-1 bg-slate-900 border border-white/15 px-3 py-2 rounded-2xl">
+<span class="text-xs text-slate-300 font-bold mr-1">Rate:</span>
+<div id="starRatingContainer" role="group" aria-label="Rate this game from 1 to 5 stars" class="flex items-center gap-1">
+<button type="button" data-star="1" aria-label="Rate 1 star" class="p-0.5 bg-transparent border-0 cursor-pointer hover:scale-125 transition"><svg style="color:#fbbf24;" class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
+<button type="button" data-star="2" aria-label="Rate 2 stars" class="p-0.5 bg-transparent border-0 cursor-pointer hover:scale-125 transition"><svg style="color:#fbbf24;" class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
+<button type="button" data-star="3" aria-label="Rate 3 stars" class="p-0.5 bg-transparent border-0 cursor-pointer hover:scale-125 transition"><svg style="color:#fbbf24;" class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
+<button type="button" data-star="4" aria-label="Rate 4 stars" class="p-0.5 bg-transparent border-0 cursor-pointer hover:scale-125 transition"><svg style="color:#fbbf24;" class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
+<button type="button" data-star="5" aria-label="Rate 5 stars" class="p-0.5 bg-transparent border-0 cursor-pointer hover:scale-125 transition"><svg style="color:#475569;" class="w-4 h-4 pointer-events-none" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
+</div>
+<span id="avgRatingText" class="text-xs font-extrabold text-amber-300 ml-1">4.5</span>
+</div>
+<button type="button" id="likeGameBtn" aria-label="Like game" aria-pressed="false" class="flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-xs font-extrabold text-white transition active:scale-95">
+<svg id="likeHeartIcon" class="w-4 h-4 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+<span id="likeCountText">120</span>
+</button>
+<button type="button" id="shareGameBtn" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white transition active:scale-95">
+<svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+<span>Share</span>
+</button>
+<button type="button" id="reloadGameBtn" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white transition active:scale-95">
+<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+<span>Reload</span>
+</button>
+<button type="button" id="fullscreenGameBtn" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-sky-400 hover:bg-sky-300 text-xs font-black text-slate-950 shadow-md transition active:scale-95">
+<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+<span>Fullscreen</span>
+</button>
+</div>
+</div>
+</div>
+
+<!-- SIMILAR GAMES SIDEBAR -->
+<aside id="playerSidebar" class="w-full lg:w-72 xl:w-80 shrink-0">
+<div class="bg-slate-950/75 border border-white/20 rounded-3xl p-4 backdrop-blur-md lg:sticky lg:top-20">
+<div class="flex items-center justify-between mb-3"><h2 class="text-sm font-black uppercase tracking-wider text-white">Similar Games</h2><span class="text-xs text-sky-300 font-bold">Tap to Play</span></div>
+<div id="recommendedGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-3"></div>
+</div>
+</aside>
+</div>
+</section>
+
+<!-- PUBLISH GAME URL MODAL -->
+<div id="publishModal" role="dialog" aria-modal="true" aria-labelledby="publishModalTitle" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+<div class="bg-slate-900 border-2 border-white/20 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+<div class="flex items-center justify-between">
+<h2 id="publishModalTitle" class="text-lg font-black text-white">Submit Game URL to Portal</h2>
+<button type="button" id="closePublishModalBtn" aria-label="Close submit modal" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+</button>
+</div>
+<form id="publishForm" class="space-y-3.5">
+<div>
+<label for="pubTitleInput" class="block text-xs font-bold text-slate-200 mb-1">Game Title *</label>
+<input id="pubTitleInput" type="text" required maxlength="60" placeholder="e.g., Neon Highway Drive" class="w-full bg-slate-950 border border-white/15 focus:border-sky-400 rounded-2xl px-3.5 py-2.5 text-sm text-white" />
+</div>
+<div>
+<label for="pubUrlInput" class="block text-xs font-bold text-slate-200 mb-1">Game URL (https://...) *</label>
+<input id="pubUrlInput" type="url" required pattern="https://.*" placeholder="https://username.github.io/my-game/" class="w-full bg-slate-950 border border-white/15 focus:border-sky-400 rounded-2xl px-3.5 py-2.5 text-sm text-white" />
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label for="pubCategorySelect" class="block text-xs font-bold text-slate-200 mb-1">Category</label>
+<select id="pubCategorySelect" class="w-full bg-slate-950 border border-white/15 focus:border-sky-400 rounded-2xl px-3 py-2.5 text-sm text-white">
+<option value="Action">Action</option>
+<option value="Racing & Vehicles">Racing & Vehicles</option>
+<option value="Puzzle & Strategy">Puzzle & Strategy</option>
+<option value="Sandbox & Sim">Sandbox & Sim</option>
+</select>
+</div>
+<div class="flex items-end pb-2">
+<label for="pubFeaturedCheckbox" class="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-200">
+<input id="pubFeaturedCheckbox" type="checkbox" class="w-4 h-4 rounded accent-sky-400" />
+<span>Featured Big Tile (2×2)</span>
+</label>
+</div>
+</div>
+<div>
+<div class="flex items-center justify-between mb-1">
+<label for="pubIconUrlInput" class="block text-xs font-bold text-slate-200">Game Cover Icon (HTTPS URL or &le;512KB image)</label>
+<button type="button" id="regenCoverBtn" class="text-[11px] font-extrabold text-sky-300 hover:underline">New Auto-Cover</button>
+</div>
+<div class="flex items-center gap-3">
+<img id="pubIconPreview" src="" alt="Cover Preview" class="w-16 h-16 rounded-2xl object-cover bg-slate-800 border-2 border-white/25 shrink-0" />
+<div class="flex-1 space-y-2">
+<input id="pubIconUrlInput" type="url" placeholder="https://example.com/cover.png" class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white" />
+<label for="pubIconFileInput" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer transition">
+<span>Upload Image File</span>
+<input id="pubIconFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+</label>
+</div>
+</div>
+</div>
+<p id="publishErrorMsg" class="hidden text-xs font-bold text-rose-400 bg-rose-950/60 border border-rose-500/40 rounded-xl px-3 py-2"></p>
+<div class="pt-2 flex items-center justify-end gap-2">
+<button type="button" id="cancelPublishBtn" class="px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">Cancel</button>
+<button type="submit" id="submitPublishBtn" class="px-5 py-2.5 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs sm:text-sm shadow-lg">Publish Live Now</button>
+</div>
+</form>
+</div>
+</div>
+
+<!-- AUTH MODAL -->
+<div id="nova-auth-modal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" style="display:none; position:fixed; inset:0; z-index:60; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); align-items:center; justify-content:center; padding:16px;">
+<div style="background:#0f172a; border:2px solid rgba(255,255,255,0.18); border-radius:24px; max-width:400px; width:100%; padding:24px; color:white; box-shadow:0 24px 60px rgba(0,0,0,0.65);">
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+<h2 id="authModalTitle" style="margin:0; font-size:18px; font-weight:900;">Sign In to NovaArcade</h2>
+<button type="button" onclick="closeAuthModal()" aria-label="Close sign in dialog" style="background:#1e293b; border:none; color:#94a3b8; width:32px; height:32px; border-radius:10px; cursor:pointer; font-weight:bold; display:flex; align-items:center; justify-content:center;">
+<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+</button>
+</div>
+<button type="button" onclick="novaSignInGitHub()" style="width:100%; padding:12px; border-radius:14px; background:#24292f; color:white; border:1px solid rgba(255,255,255,0.2); font-weight:800; font-size:14px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:14px;">
+<span>Continue with GitHub</span>
+</button>
+<div style="text-align:center; font-size:12px; color:#64748b; margin-bottom:14px;">— OR WITH EMAIL —</div>
+<form onsubmit="novaSignInEmail(event)" style="display:flex; flex-direction:column; gap:10px;">
+<label for="nova-auth-email" class="sr-only">Email address</label>
+<input id="nova-auth-email" type="email" required placeholder="you@example.com" style="padding:10px 14px; border-radius:12px; background:#020617; border:1px solid #334155; color:white; font-size:14px;" />
+<label for="nova-auth-password" class="sr-only">Password</label>
+<input id="nova-auth-password" type="password" required placeholder="Password (min 6 chars)" style="padding:10px 14px; border-radius:12px; background:#020617; border:1px solid #334155; color:white; font-size:14px;" />
+<div style="display:flex; gap:8px; margin-top:4px;">
+<button type="submit" style="flex:1; padding:11px; border-radius:12px; background:#6366f1; color:white; border:none; font-weight:800; font-size:13px; cursor:pointer;">Sign In</button>
+<button type="button" onclick="novaSignUpEmail()" style="flex:1; padding:11px; border-radius:12px; background:#1e293b; color:#38bdf8; border:1px solid rgba(56,189,248,0.4); font-weight:800; font-size:13px; cursor:pointer;">Create Account</button>
+</div>
+</form>
+<p id="nova-auth-msg" style="margin:12px 0 0; font-size:12px; color:#38bdf8; text-align:center;"></p>
+</div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+var ICON_BASE = 'https://aaronpang496.github.io/NovaArcade/';
+  var DEFAULT_GAMES = [
+  {id:'ghost-hunt-ecto-manor',title:'Ghost Hunt at Ecto Manor',url:'https://aaronpang496.github.io/Ghost-Hunt-at-Ecto-Manor/',icon:ICON_BASE+'IMG_5792.jpeg',category:'Action',featured:true,likes:415,rating:4.8,isCustom:false,developer:'Aaron Pang'},
+  {id:'pop-jelly',title:'Pop Jelly',url:'https://aaronpang496.github.io/pop-jelly/',icon:ICON_BASE+'IMG_5793.jpeg',category:'Puzzle & Strategy',featured:false,likes:340,rating:4.7,isCustom:false,developer:'Aaron Pang'},
+  {id:'firewood-marsh',title:'Firewood Marsh',url:'https://aaronpang496.github.io/Firewood-marsh/',icon:ICON_BASE+'IMG_5794.jpeg',category:'Sandbox & Sim',featured:false,likes:365,rating:4.7,isCustom:false,developer:'Aaron Pang'},
+  {id:'midnight-convenience',title:'Midnight Convenience',url:'https://aaronpang496.github.io/MIDNIGHT-CONVENIENCE/',icon:ICON_BASE+'IMG_5795.jpeg',category:'Sandbox & Sim',featured:true,likes:490,rating:4.9,isCustom:false,developer:'Aaron Pang'},
+  {id:'velocity-zero',title:'Velocity Zero',url:'https://aaronpang496.github.io/Velocity-Zero/',icon:'https://i.postimg.cc/ydLWbrRS/IMG-5360.png',category:'Racing & Vehicles',featured:true,likes:428,rating:4.8,isCustom:false,developer:'Aaron Pang'},
+  {id:'chop-chop-kitchen',title:'Chop Chop Kitchen',url:'https://aaronpang496.github.io/Chop-Chop-Kitchen/',icon:'https://i.postimg.cc/k4G7BMVx/IMG-5361.jpg',category:'Sandbox & Sim',featured:false,likes:312,rating:4.5,isCustom:false,developer:'Aaron Pang'},
+  {id:'grapple-escape',title:'Grapple Escape',url:'https://aaronpang496.github.io/Grapple-Escape/',icon:'https://i.postimg.cc/CK1KfsXb/IMG-5362.png',category:'Action',featured:false,likes:356,rating:4.6,isCustom:false,developer:'Aaron Pang'},
+  {id:'zombie-survival',title:'Zombie Survival',url:'https://aaronpang496.github.io/Zombie-Survival/',icon:'https://i.postimg.cc/qq2S7WGh/IMG-5342.jpg',category:'Action',featured:true,likes:540,rating:4.9,isCustom:false,developer:'Aaron Pang'},
+  {id:'city-bus',title:'City Bus',url:'https://aaronpang496.github.io/City-bus/',icon:'https://i.postimg.cc/Bb2kvRCK/IMG-5341.jpg',category:'Racing & Vehicles',featured:false,likes:234,rating:4.3,isCustom:false,developer:'Aaron Pang'},
+  {id:'neon-dodger',title:'Neon Dodger',url:'https://aaronpang496.github.io/Neon-Dodger/',icon:'https://i.postimg.cc/PJzH7C9B/IMG-5363.png',category:'Action',featured:false,likes:389,rating:4.7,isCustom:false,developer:'Aaron Pang'},
+  {id:'gravity-runner',title:'Gravity Runner',url:'https://aaronpang496.github.io/Gravity-Runner/',icon:'https://i.postimg.cc/d3HSBGt8/IMG-5395.jpg',category:'Action',featured:false,likes:318,rating:4.4,isCustom:false,developer:'Aaron Pang'},
+  {id:'flight-simulator',title:'Flight Simulator',url:'https://aaronpang496.github.io/flight-simulator/',icon:'https://i.postimg.cc/JnfSMRjZ/IMG-5339.jpg',category:'Racing & Vehicles',featured:false,likes:472,rating:4.8,isCustom:false,developer:'Aaron Pang'},
+  {id:'perfect-circle',title:'Perfect Circle',url:'https://aaronpang496.github.io/perfect-circle/',icon:'https://i.postimg.cc/0jp55r4G/IMG-5368.png',category:'Puzzle & Strategy',featured:false,likes:279,rating:4.5,isCustom:false,developer:'Aaron Pang'},
+  {id:'chess-royal',title:'Chess Royal',url:'https://aaronpang496.github.io/Chess-Royal/',icon:'https://i.postimg.cc/Vvjss5hM/IMG-5373.png',category:'Puzzle & Strategy',featured:false,likes:410,rating:4.7,isCustom:false,developer:'Aaron Pang'},
+  {id:'pixel-chaos',title:'Pixel Chaos',url:'https://aaronpang496.github.io/Pixel-chaos/',icon:'https://i.postimg.cc/Pxb27F1P/IMG-5686.jpg',category:'Sandbox & Sim',featured:true,likes:495,rating:4.8,isCustom:false,developer:'Aaron Pang'},
+  {id:'2048',title:'2048',url:'https://aaronpang496.github.io/2048/',icon:'https://i.postimg.cc/Y95Dg3XB/IMG-5417.png',category:'Puzzle & Strategy',featured:false,likes:1205,rating:4.9,isCustom:false,developer:'Aaron Pang'},
+  {id:'bloxd-io',title:'Bloxd.io',url:'https://bloxd.io/',icon:'https://i.postimg.cc/wvC4JVWx/IMG-5421.png',category:'Sandbox & Sim',featured:false,likes:892,rating:4.9,isCustom:false,developer:'Arthur'},
+  {id:'smashkarts-io',title:'Smash Karts',url:'https://smashkarts.io/',icon:'https://i.postimg.cc/0QTXmfV4/IMG-5413.jpg',category:'Racing & Vehicles',featured:false,likes:754,rating:4.8,isCustom:false,developer:'Tall Team'},
+  {id:'florr-io',title:'Florr.io',url:'https://florr.io/',icon:'https://i.postimg.cc/j5p3NX8S/IMG-5419.jpg',category:'Action',featured:false,likes:621,rating:4.7,isCustom:false,developer:'Matheus Valadares'},
+  {id:'slowroads-io',title:'Slow Road',url:'https://slowroads.io/',icon:ICON_BASE+'IMG_5796.jpeg',category:'Racing & Vehicles',featured:false,likes:430,rating:4.6,isCustom:false,developer:'Ian MacLarty'},
+  {id:'garticphone',title:'Gartic Phone',url:'https://garticphone.com/',icon:ICON_BASE+'IMG_5797.jpeg',category:'Puzzle & Strategy',featured:false,likes:910,rating:4.9,isCustom:false,developer:'Gartic'},
+  {id:'skribbl-io',title:'Skribbl.io',url:'https://skribbl.io/',icon:ICON_BASE+'IMG_5798.jpeg',category:'Puzzle & Strategy',featured:false,likes:845,rating:4.8,isCustom:false,developer:'ticed35'},
+  {id:'sandspiel',title:'Sandspiel',url:'https://sandspiel.club/',icon:ICON_BASE+'IMG_5799.jpeg',category:'Sandbox & Sim',featured:false,likes:345,rating:4.4,isCustom:false,developer:'Max Bittker'},
+  {id:'arras-io',title:'Arras.io',url:'https://arras.io/',icon:ICON_BASE+'IMG_5800.png',category:'Action',featured:false,likes:432,rating:4.5,isCustom:false,developer:'M28'},
+  {id:'territorial-io',title:'Territorial.io',url:'https://territorial.io/',icon:ICON_BASE+'IMG_5801.jpeg',category:'Puzzle & Strategy',featured:false,likes:654,rating:4.7,isCustom:false,developer:'Cyborg'},
+  {id:'evoworld-io',title:'EvoWorld.io',url:'https://evoworld.io/',icon:ICON_BASE+'IMG_5802.jpeg',category:'Action',featured:false,likes:321,rating:4.4,isCustom:false,developer:'EvoWorld'},
+  {id:'mope-io',title:'Mope.io',url:'https://mope.io/',icon:'https://i.postimg.cc/FKwbT8pB/IMG-5442.jpg',category:'Action',featured:false,likes:567,rating:4.6,isCustom:false,developer:'Mope.io Team'},
+  {id:'deeeep-io',title:'Deeeep.io',url:'https://deeeep.io/',icon:'https://i.postimg.cc/25gd0MGX/IMG-5443.jpg',category:'Action',featured:false,likes:489,rating:4.6,isCustom:false,developer:'M28'},
+  {id:'ev-io',title:'Ev.io',url:'https://ev.io/',icon:'https://i.postimg.cc/s2bPTqKs/IMG-5447.jpg',category:'Action',featured:false,likes:834,rating:4.8,isCustom:false,developer:'Addicting Games'},
+  {id:'gulper-io',title:'Gulper.io',url:'https://gulper.io/',icon:ICON_BASE+'IMG_5805.jpeg',category:'Action',featured:false,likes:298,rating:4.3,isCustom:false,developer:'Gulper'},
+  {id:'wormate-io',title:'Wormate.io',url:'https://wormate.io/',icon:ICON_BASE+'IMG_5806.jpeg',category:'Action',featured:false,likes:456,rating:4.6,isCustom:false,developer:'JMS'},
+  {id:'globle',title:'Globle',url:'https://globle-game.com/',icon:ICON_BASE+'IMG_5807.jpeg',category:'Puzzle & Strategy',featured:false,likes:421,rating:4.5,isCustom:false,developer:'Abe'},
+  {id:'framed',title:'Framed',url:'https://framed.wtf/',icon:'https://i.postimg.cc/6pSsW6YJ/IMG-0022.jpg',category:'Puzzle & Strategy',featured:false,likes:267,rating:4.3,isCustom:false,developer:'Framed'}
+];
+
+var CATEGORIES = ['All Games', 'Favorites', 'Recent', 'Action', 'Racing & Vehicles', 'Puzzle & Strategy', 'Sandbox & Sim', 'Community Live'];
+var STORAGE_CUSTOM = 'novaarcade_custom_games_v7';
+var STORAGE_LIKES = 'novaarcade_likes_v7';
+var STORAGE_RATINGS = 'novaarcade_ratings_v7';
+var STORAGE_RECENT = 'novaarcade_recent_v7';
+var STORAGE_XP = 'novaarcade_xp_v7';
+var STORAGE_XP_CLAIMS = 'novaarcade_xp_claims_v7';
+var STORAGE_STREAK = 'novaarcade_streak_v7';
+
+var customGames = [];
+var cloudGames = [];
+var likedIds = {};
+var userRatings = {};
+var recentIds = [];
+var playerXp = 0;
+var xpClaims = { date: '', played: {}, rated: {}, liked: {} };
+var activeCategory = 'All Games';
+var sortMode = 'default';
+var searchQuery = '';
+var currentGame = null;
+var isTheaterMode = false;
+var initialized = false;
+
+var SUPABASE_URL = 'https://hadwcabmyvtjxmpctpjl.supabase.co';
+var SUPABASE_KEY = 'sb_publishable_CNn6EarWkG8t7F1h3Hk9Tw_MWq1224p';
+var sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+var currentUser = null;
+
+function isSafeHttpsUrl(str) {
+  if (!str || typeof str !== 'string') return false;
+  try {
+    var u = new URL(str.trim());
+    return u.protocol === 'https:';
+  } catch (e) {
+    return false;
+  }
+}
+
+function isSafeIconSource(str) {
+  if (!str || typeof str !== 'string') return false;
+  var trimmed = str.trim();
+  if (trimmed.indexOf('data:image/png;base64,') === 0 ||
+      trimmed.indexOf('data:image/jpeg;base64,') === 0 ||
+      trimmed.indexOf('data:image/webp;base64,') === 0) {
+    return trimmed.length <= 720000;
+  }
+  return isSafeHttpsUrl(trimmed);
+}
+
+function sanitizeCategory(cat) {
+  var allowed = ['Action', 'Racing & Vehicles', 'Puzzle & Strategy', 'Sandbox & Sim'];
+  return allowed.indexOf(cat) !== -1 ? cat : 'Action';
+}
+
+window.openAuthModal = function () {
+  var m = document.getElementById('nova-auth-modal');
+  if (m) {
+    m.style.display = 'flex';
+    document.getElementById('nova-auth-msg').textContent = '';
+  }
+};
+
+window.closeAuthModal = function () {
+  var m = document.getElementById('nova-auth-modal');
+  if (m) m.style.display = 'none';
+};
+
+window.novaSignInGitHub = async function () {
+  if (!sb) return;
+  var msg = document.getElementById('nova-auth-msg');
+  msg.textContent = 'Redirecting to GitHub...';
+  var res = await sb.auth.signInWithOAuth({
+    provider: 'github',
+    options: { redirectTo: window.location.origin + window.location.pathname }
+  });
+  if (res.error) msg.textContent = res.error.message;
+};
+
+window.novaSignInEmail = async function (e) {
+  e.preventDefault();
+  if (!sb) return;
+  var email = document.getElementById('nova-auth-email').value.trim();
+  var password = document.getElementById('nova-auth-password').value;
+  var msg = document.getElementById('nova-auth-msg');
+  msg.textContent = 'Signing in...';
+  var res = await sb.auth.signInWithPassword({ email: email, password: password });
+  if (res.error) { msg.textContent = res.error.message; }
+  else { closeAuthModal(); showToast('Signed in as ' + email); }
+};
+
+window.novaSignUpEmail = async function () {
+  if (!sb) return;
+  var email = document.getElementById('nova-auth-email').value.trim();
+  var password = document.getElementById('nova-auth-password').value;
+  var msg = document.getElementById('nova-auth-msg');
+  if (!email || password.length < 6) { msg.textContent = 'Enter email & password (6+ chars).'; return; }
+  msg.textContent = 'Creating account...';
+  var res = await sb.auth.signUp({ email: email, password: password });
+  if (res.error) { msg.textContent = res.error.message; }
+  else { msg.textContent = 'Account created! Check your inbox or sign in now.'; }
+};
+
+window.novaLogout = async function () {
+  if (!sb) return;
+  await sb.auth.signOut();
+  currentUser = null;
+  updateAuthUI();
+  showToast('Logged out');
+};
+
+function updateAuthUI() {
+  var loginBtn = document.getElementById('nova-login-btn');
+  var userBadge = document.getElementById('nova-user-badge');
+  var logoutBtn = document.getElementById('nova-logout-btn');
+  if (!loginBtn || !userBadge || !logoutBtn) return;
+  if (currentUser) {
+    var name = (currentUser.user_metadata && (currentUser.user_metadata.user_name || currentUser.user_metadata.full_name)) || currentUser.email || 'Player';
+    loginBtn.style.display = 'none';
+    userBadge.style.display = 'inline-block';
+    userBadge.textContent = name;
+    logoutBtn.style.display = 'inline-block';
+  } else {
+    loginBtn.style.display = 'inline-block';
+    userBadge.style.display = 'none';
+    logoutBtn.style.display = 'none';
+  }
+}
+
+async function initSupabaseAuth() {
+  if (!sb) return;
+  var sessionRes = await sb.auth.getSession();
+  currentUser = sessionRes.data && sessionRes.data.session ? sessionRes.data.session.user : null;
+  updateAuthUI();
+  sb.auth.onAuthStateChange(function (_event, session) {
+    currentUser = session ? session.user : null;
+    updateAuthUI();
+  });
+}
+
+async function loadCloudCommunityGames() {
+  if (!sb) return;
+  try {
+    var res = await sb.from('community_games')
+      .select('id,title,category,featured,icon,url,likes,developer,created_at')
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (res.error) throw res.error;
+    cloudGames = (res.data || []).filter(function (row) {
+      return isSafeHttpsUrl(row.url);
+    }).map(function (row) {
+      var title = String(row.title || 'Community Game').slice(0, 60);
+      var cat = sanitizeCategory(row.category);
+      var icon = isSafeIconSource(row.icon) ? row.icon : generateAutoThumbnailDataUrl(title, cat);
+      return {
+        id: 'cloud-' + row.id,
+        title: title,
+        category: cat,
+        featured: Boolean(row.featured),
+        icon: icon,
+        url: row.url.trim(),
+        likes: Number(row.likes) || 1,
+        rating: 4.5,
+        isCustom: true,
+        isCloud: true,
+        developer: String(row.developer || 'Community').slice(0, 40)
+      };
+    });
+    renderPortalGrid();
+  } catch (err) {}
+}
+
+async function publishGameToCloud(gameObj) {
+  if (!sb) return { ok: false, error: 'Cloud service is unavailable.' };
+  if (!currentUser) return { ok: false, error: 'Please sign in before publishing to the community.' };
+  var devName = (currentUser.user_metadata && (currentUser.user_metadata.user_name || currentUser.user_metadata.full_name)) || (currentUser.email ? currentUser.email.split('@')[0] : 'Community');
+  try {
+    var res = await sb.from('community_games').insert([{
+      title: gameObj.title.slice(0, 60),
+      category: sanitizeCategory(gameObj.category),
+      featured: Boolean(gameObj.featured),
+      icon: gameObj.icon,
+      url: gameObj.url,
+      developer: String(devName).slice(0, 40),
+      user_id: currentUser.id
+    }]);
+    if (res.error) return { ok: false, error: res.error.message || 'Database rejected the submission.' };
+    await loadCloudCommunityGames();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || 'Network error while publishing.' };
+  }
+}
+
+function loadState() {
+  try { localStorage.removeItem('novaarcade_openrouter_v6'); } catch (e) {}
+  try {
+    var rawGames = localStorage.getItem(STORAGE_CUSTOM);
+    if (rawGames) {
+      var parsed = JSON.parse(rawGames);
+      if (Array.isArray(parsed)) {
+        customGames = parsed.filter(function (g) { return g && isSafeHttpsUrl(g.url); });
+      }
+    }
+  } catch (e) { customGames = []; }
+  try { var rawLikes = localStorage.getItem(STORAGE_LIKES); if (rawLikes) { likedIds = JSON.parse(rawLikes) || {}; } } catch (e) { likedIds = {}; }
+  try { var rawRatings = localStorage.getItem(STORAGE_RATINGS); if (rawRatings) { userRatings = JSON.parse(rawRatings) || {}; } } catch (e) { userRatings = {}; }
+  try { var rawRecent = localStorage.getItem(STORAGE_RECENT); if (rawRecent) { recentIds = JSON.parse(rawRecent) || []; } } catch (e) { recentIds = []; }
+  try { playerXp = Number(localStorage.getItem(STORAGE_XP)) || 0; } catch (e) { playerXp = 0; }
+  var today = new Date().toISOString().slice(0, 10);
+  try {
+    var rawClaims = localStorage.getItem(STORAGE_XP_CLAIMS);
+    var parsedClaims = rawClaims ? JSON.parse(rawClaims) : null;
+    if (parsedClaims && parsedClaims.date === today) {
+      xpClaims = parsedClaims;
+    } else {
+      xpClaims = { date: today, played: {}, rated: {}, liked: {} };
+    }
+  } catch (e) {
+    xpClaims = { date: today, played: {}, rated: {}, liked: {} };
+  }
+  updateDailyStreak();
+  updateXpBadge();
+}
+
+function saveXpClaims() {
+  try { localStorage.setItem(STORAGE_XP_CLAIMS, JSON.stringify(xpClaims)); } catch (e) {}
+}
+
+function updateDailyStreak() {
+  try {
+    var today = new Date().toISOString().slice(0, 10);
+    var raw = localStorage.getItem(STORAGE_STREAK);
+    var data = raw ? JSON.parse(raw) : { count: 1, lastDate: today };
+    if (data.lastDate !== today) {
+      var yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      data.count = (data.lastDate === yesterday) ? data.count + 1 : 1;
+      data.lastDate = today;
+      localStorage.setItem(STORAGE_STREAK, JSON.stringify(data));
+    } else if (!raw) {
+      localStorage.setItem(STORAGE_STREAK, JSON.stringify(data));
+    }
+    var el = document.getElementById('dailyStreakBadge');
+    if (el) el.textContent = 'Day ' + data.count + ' Streak';
+  } catch (e) {}
+}
+
+function awardOncePerAction(bucket, key, amount, reason) {
+  var today = new Date().toISOString().slice(0, 10);
+  if (xpClaims.date !== today) {
+    xpClaims = { date: today, played: {}, rated: {}, liked: {} };
+  }
+  if (!xpClaims[bucket]) xpClaims[bucket] = {};
+  if (xpClaims[bucket][key]) return false;
+  xpClaims[bucket][key] = true;
+  saveXpClaims();
+  addXp(amount, reason);
+  return true;
+}
+
+function addXp(amount, reason) {
+  playerXp += amount;
+  try { localStorage.setItem(STORAGE_XP, String(playerXp)); } catch (e) {}
+  updateXpBadge();
+  if (reason) showToast('+' + amount + ' XP • ' + reason);
+}
+
+function updateXpBadge() {
+  var badge = document.getElementById('playerXpBadge');
+  if (!badge) return;
+  var rank = playerXp >= 1000 ? 'Arcade Legend' : playerXp >= 500 ? 'Pro Gamer' : playerXp >= 150 ? 'Explorer' : 'Rookie';
+  badge.textContent = playerXp + ' XP • ' + rank;
+}
+
+function recordRecentGame(gameId) {
+  recentIds = [gameId].concat(recentIds.filter(function (id) { return id !== gameId; })).slice(0, 12);
+  try { localStorage.setItem(STORAGE_RECENT, JSON.stringify(recentIds)); } catch (e) {}
+}
+
+function saveLikes() { try { localStorage.setItem(STORAGE_LIKES, JSON.stringify(likedIds)); } catch (e) {} }
+function saveRatings() { try { localStorage.setItem(STORAGE_RATINGS, JSON.stringify(userRatings)); } catch (e) {} }
+
+function getAllGames() {
+  return cloudGames.concat(customGames).concat(DEFAULT_GAMES);
+}
+
+function showToast(msg) {
+  var container = document.getElementById('toastContainer');
+  var el = document.createElement('div');
+  el.className = 'bg-slate-950/95 border border-sky-400/50 text-white px-4 py-3 rounded-2xl shadow-2xl text-xs sm:text-sm font-bold backdrop-blur-md transition-opacity duration-300';
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(function () {
+    el.style.opacity = '0';
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 300);
+  }, 2800);
+}
+
+function resetTheaterMode() {
+  isTheaterMode = false;
+  var pv = document.getElementById('playerView');
+  var btn = document.getElementById('theaterModeBtn');
+  if (pv) pv.classList.remove('theater-mode-active');
+  if (btn) btn.setAttribute('aria-pressed', 'false');
+}
+
+function updateResumeButtonVisibility() {
+  var resumeBtn = document.getElementById('resumeGameHeaderBtn');
+  var portalHidden = document.getElementById('portalView').classList.contains('hidden');
+  if (!resumeBtn) return;
+  if (currentGame && !portalHidden) {
+    resumeBtn.classList.remove('hidden');
+    resumeBtn.classList.add('inline-flex');
+  } else {
+    resumeBtn.classList.add('hidden');
+    resumeBtn.classList.remove('inline-flex');
+  }
+}
+
+function switchMainView(view) {
+  var portalView = document.getElementById('portalView');
+  var playerView = document.getElementById('playerView');
+  portalView.classList.add('hidden');
+  playerView.classList.add('hidden');
+  if (view === 'portal') {
+    resetTheaterMode();
+    portalView.classList.remove('hidden');
+    updateResumeButtonVisibility();
+    renderPortalGrid();
+  } else if (view === 'player') {
+    playerView.classList.remove('hidden');
+    updateResumeButtonVisibility();
+  }
+}
+
+function renderCategories() {
+  var bar = document.getElementById('categoryBar');
+  bar.innerHTML = '';
+  CATEGORIES.forEach(function (cat) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('role', 'tab');
+    var isActive = cat === activeCategory;
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    btn.className = isActive
+      ? 'shrink-0 px-3.5 py-2 rounded-2xl text-xs font-black bg-white text-slate-950 shadow-md transition'
+      : 'shrink-0 px-3.5 py-2 rounded-2xl text-xs font-bold bg-slate-950/55 text-white hover:bg-slate-950/80 border border-white/20 transition';
+    btn.textContent = cat;
+    btn.addEventListener('click', function () {
+      activeCategory = cat;
+      renderCategories();
+      renderPortalGrid();
+    });
+    bar.appendChild(btn);
+  });
+}
+
+function createTileArtworkElement(game) {
+  var img = document.createElement('img');
+  img.className = 'tile-cover';
+  img.src = isSafeIconSource(game.icon) ? game.icon : generateAutoThumbnailDataUrl(game.title, game.category);
+  img.alt = game.title;
+  img.loading = 'lazy';
+  img.draggable = false;
+  img.onerror = function () {
+    this.onerror = null;
+    this.src = generateAutoThumbnailDataUrl(game.title, game.category);
+  };
+  return img;
+}
+
+function renderPortalGrid() {
+  var grid = document.getElementById('pokiGrid');
+  var emptyState = document.getElementById('emptySearchState');
+  var countBadge = document.getElementById('gameCountBadge');
+  var all = getAllGames();
+  var filtered = all.filter(function (g) {
+    var matchesCat = true;
+    if (activeCategory === 'Favorites') { matchesCat = Boolean(likedIds[g.id]); }
+    else if (activeCategory === 'Recent') { matchesCat = recentIds.indexOf(g.id) !== -1; }
+    else if (activeCategory === 'Community Live') { matchesCat = Boolean(g.isCustom); }
+    else if (activeCategory !== 'All Games') { matchesCat = g.category === activeCategory; }
+    var q = searchQuery.trim().toLowerCase();
+    var matchesQuery = !q || g.title.toLowerCase().indexOf(q) !== -1 || g.category.toLowerCase().indexOf(q) !== -1;
+    return matchesCat && matchesQuery;
+  });
+
+  if (activeCategory === 'Recent') {
+    filtered.sort(function (a, b) { return recentIds.indexOf(a.id) - recentIds.indexOf(b.id); });
+  } else if (sortMode === 'rating') {
+    filtered.sort(function (a, b) {
+      var ra = userRatings[a.id] || a.rating || 4.5;
+      var rb = userRatings[b.id] || b.rating || 4.5;
+      return rb - ra;
+    });
+  } else if (sortMode === 'likes') {
+    filtered.sort(function (a, b) { return (b.likes || 0) - (a.likes || 0); });
+  } else if (sortMode === 'az') {
+    filtered.sort(function (a, b) { return a.title.localeCompare(b.title); });
+  }
+
+  countBadge.textContent = filtered.length + ' Game' + (filtered.length === 1 ? '' : 's') + ' Live';
+  grid.innerHTML = '';
+  if (filtered.length === 0) {
+    grid.classList.add('hidden');
+    emptyState.classList.remove('hidden');
+    emptyState.classList.add('flex');
+    return;
+  }
+  grid.classList.remove('hidden');
+  emptyState.classList.add('hidden');
+  emptyState.classList.remove('flex');
+
+  filtered.forEach(function (game) {
+    var tile = document.createElement('article');
+    tile.className = 'game-tile' + (game.featured ? ' tile-featured' : '');
+    tile.setAttribute('role', 'button');
+    tile.setAttribute('tabindex', '0');
+    tile.setAttribute('aria-label', 'Play ' + game.title);
+    tile.appendChild(createTileArtworkElement(game));
+
+    var overlay = document.createElement('div');
+    overlay.className = 'tile-label-bar';
+    var badgeRow = document.createElement('div');
+    badgeRow.className = 'flex items-center justify-between gap-1 mb-1';
+    var catTag = document.createElement('span');
+    catTag.className = 'text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-400/90 text-slate-950';
+    catTag.textContent = game.isCloud ? 'CLOUD LIVE' : (game.isCustom ? 'LIVE USER' : game.category);
+    badgeRow.appendChild(catTag);
+
+    var ratingVal = userRatings[game.id] || game.rating || 4.5;
+    var ratingBadge = document.createElement('span');
+    ratingBadge.className = 'text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-400/90 text-slate-950 flex items-center gap-0.5';
+    ratingBadge.textContent = '★ ' + Number(ratingVal).toFixed(1);
+    badgeRow.appendChild(ratingBadge);
+
+    var titleEl = document.createElement('h3');
+    titleEl.className = game.featured ? 'text-base sm:text-xl font-black text-white leading-tight drop-shadow' : 'text-xs sm:text-sm font-extrabold text-white leading-tight drop-shadow line-clamp-2';
+    titleEl.textContent = game.title;
+    overlay.appendChild(badgeRow);
+    overlay.appendChild(titleEl);
+    tile.appendChild(overlay);
+
+    tile.addEventListener('click', function () { launchGame(game.id); });
+    tile.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        launchGame(game.id);
+      }
+    });
+    grid.appendChild(tile);
+  });
+}
+
+function applyIframeNoSelect(iframe) {
+  try {
+    var doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
+    if (!doc || !doc.head) return;
+    if (!doc.getElementById('nova-noselect-style')) {
+      var st = doc.createElement('style');
+      st.id = 'nova-noselect-style';
+      st.textContent = '*, *::before, *::after { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; }';
+      doc.head.appendChild(st);
+    }
+    doc.addEventListener('contextmenu', function (e) { e.preventDefault(); }, { passive: false });
+    doc.addEventListener('selectstart', function (e) { e.preventDefault(); }, { passive: false });
+  } catch (e) {}
+}
+
+function launchGame(gameId) {
+  var all = getAllGames();
+  var game = null;
+  for (var i = 0; i < all.length; i++) {
+    if (all[i].id === gameId) { game = all[i]; break; }
+  }
+  if (!game || !isSafeHttpsUrl(game.url)) return;
+
+  var isSameGame = currentGame && currentGame.id === game.id;
+  currentGame = game;
+  recordRecentGame(game.id);
+  awardOncePerAction('played', game.id, 10);
+  switchMainView('player');
+
+  var iframe = document.getElementById('gameIframe');
+  if (!isSameGame || iframe.src !== game.url) {
+    iframe.src = game.url;
+  }
+  document.getElementById('playerGameTitle').textContent = game.title;
+  document.getElementById('playerCategoryBadge').textContent = game.category;
+  document.getElementById('playerGameSubtitle').textContent = 'By ' + (game.developer || 'Unknown Developer') + ' • ' + (game.isCustom ? 'Community Live' : 'NovaArcade Verified');
+
+  var iconBox = document.getElementById('playerIconBox');
+  iconBox.innerHTML = '';
+  iconBox.appendChild(createTileArtworkElement(game));
+  updateLikeUI();
+  updateRatingUI();
+  renderSimilarGames(game);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function updateRatingUI() {
+  if (!currentGame) return;
+  var currentRating = userRatings[currentGame.id] || currentGame.rating || 4.5;
+  document.getElementById('avgRatingText').textContent = Number(currentRating).toFixed(1);
+  var stars = document.querySelectorAll('#starRatingContainer svg');
+  var activeStars = Math.round(currentRating);
+  for (var i = 0; i < stars.length; i++) {
+    stars[i].style.color = i < activeStars ? '#fbbf24' : '#475569';
+  }
+}
+
+function renderSimilarGames(activeGame) {
+  var container = document.getElementById('recommendedGrid');
+  if (!container) return;
+  container.innerHTML = '';
+  var all = getAllGames().filter(function (g) { return g.id !== activeGame.id; });
+  var sameCategory = all.filter(function (g) { return g.category === activeGame.category; });
+  var otherGames = all.filter(function (g) { return g.category !== activeGame.category; });
+  var combined = sameCategory.concat(otherGames).slice(0, 6);
+
+  combined.forEach(function (g) {
+    var card = document.createElement('div');
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-label', 'Play ' + g.title);
+    card.className = 'game-tile w-full h-32 sm:h-36 text-left block';
+    card.appendChild(createTileArtworkElement(g));
+
+    var overlay = document.createElement('div');
+    overlay.className = 'tile-label-bar';
+    var title = document.createElement('span');
+    title.className = 'text-xs font-extrabold text-white leading-tight line-clamp-2';
+    title.textContent = g.title;
+    overlay.appendChild(title);
+    card.appendChild(overlay);
+
+    card.addEventListener('click', function () { launchGame(g.id); });
+    card.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        launchGame(g.id);
+      }
+    });
+    container.appendChild(card);
+  });
+}
+
+function updateLikeUI() {
+  if (!currentGame) return;
+  var isLiked = Boolean(likedIds[currentGame.id]);
+  var count = (currentGame.likes || 100) + (isLiked ? 1 : 0);
+  document.getElementById('likeCountText').textContent = String(count);
+  var btn = document.getElementById('likeGameBtn');
+  if (btn) btn.setAttribute('aria-pressed', isLiked ? 'true' : 'false');
+  var heart = document.getElementById('likeHeartIcon');
+  heart.setAttribute('fill', isLiked ? 'currentColor' : 'none');
+}
+
+function generateAutoThumbnailDataUrl(titleText, categoryText) {
+  var canvas = document.createElement('canvas');
+  canvas.width = 400;
+  canvas.height = 400;
+  var ctx = canvas.getContext('2d');
+  var palettes = [['#0ea5e9', '#6366f1'], ['#ec4899', '#8b5cf6'], ['#10b981', '#0284c7'], ['#f59e0b', '#ef4444'], ['#6366f1', '#a855f7']];
+  var pair = palettes[Math.floor(Math.random() * palettes.length)];
+  var grad = ctx.createLinearGradient(0, 0, 400, 400);
+  grad.addColorStop(0, pair[0]);
+  grad.addColorStop(1, pair[1]);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 400, 400);
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 18;
+  ctx.beginPath();
+  ctx.arc(320, 90, 110, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(15,23,42,0.35)';
+  ctx.beginPath();
+  ctx.roundRect(28, 28, 170, 38, 12);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 18px system-ui, sans-serif';
+  ctx.fillText((categoryText || 'ARCADE').toUpperCase(), 44, 53);
+  ctx.font = '900 42px system-ui, sans-serif';
+  var label = (titleText || 'NOVA GAME').slice(0, 18);
+  ctx.fillText(label, 30, 320);
+  return canvas.toDataURL('image/png');
+}
+
+function showPublishError(msg) {
+  var el = document.getElementById('publishErrorMsg');
+  if (!el) return;
+  if (!msg) {
+    el.textContent = '';
+    el.classList.add('hidden');
+  } else {
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+}
+
+function openPublishModal() {
+  var modal = document.getElementById('publishModal');
+  modal.classList.remove('hidden');
+  showPublishError('');
+  var titleVal = document.getElementById('pubTitleInput').value.trim();
+  var catVal = document.getElementById('pubCategorySelect').value;
+  var autoThumb = generateAutoThumbnailDataUrl(titleVal || 'Nova Game', catVal);
+  document.getElementById('pubIconPreview').src = autoThumb;
+  document.getElementById('pubIconUrlInput').value = '';
+}
+
+function closePublishModal() {
+  document.getElementById('publishModal').classList.add('hidden');
+  showPublishError('');
+}
+
+async function handlePublishSubmit(e) {
+  e.preventDefault();
+  showPublishError('');
+  var title = document.getElementById('pubTitleInput').value.trim();
+  if (!title) { showPublishError('Please enter a Game Title.'); return; }
+  if (title.length > 60) { showPublishError('Game Title must be 60 characters or fewer.'); return; }
+
+  var extUrl = document.getElementById('pubUrlInput').value.trim();
+  if (!isSafeHttpsUrl(extUrl)) {
+    showPublishError('Please enter a valid HTTPS game URL starting with https://.');
+    return;
+  }
+
+  var category = sanitizeCategory(document.getElementById('pubCategorySelect').value);
+  var featured = document.getElementById('pubFeaturedCheckbox').checked;
+  var iconUrlInput = document.getElementById('pubIconUrlInput').value.trim();
+  var previewSrc = document.getElementById('pubIconPreview').src;
+
+  var finalIcon = '';
+  if (iconUrlInput) {
+    if (!isSafeHttpsUrl(iconUrlInput)) {
+      showPublishError('Cover Icon URL must use https://.');
+      return;
+    }
+    finalIcon = iconUrlInput;
+  } else if (isSafeIconSource(previewSrc)) {
+    finalIcon = previewSrc;
+  } else {
+    finalIcon = generateAutoThumbnailDataUrl(title, category);
+  }
+
+  var newGame = {
+    id: 'custom-' + Date.now(),
+    title: title,
+    category: category,
+    featured: featured,
+    icon: finalIcon,
+    url: extUrl,
+    likes: 1,
+    rating: 4.8,
+    isCustom: true,
+    developer: 'Community'
+  };
+
+  var submitBtn = document.getElementById('submitPublishBtn');
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Publishing...';
+
+  var result = await publishGameToCloud(newGame);
+  submitBtn.disabled = false;
+  submitBtn.textContent = 'Publish Live Now';
+
+  if (!result.ok) {
+    showPublishError('Cloud publish failed: ' + result.error);
+    return;
+  }
+
+  closePublishModal();
+  document.getElementById('pubTitleInput').value = '';
+  document.getElementById('pubUrlInput').value = '';
+  document.getElementById('pubFeaturedCheckbox').checked = false;
+  showToast('"' + title + '" published live to Cloud Community!');
+  addXp(100, 'Published a game!');
+  activeCategory = 'All Games';
+  renderCategories();
+  renderPortalGrid();
+  switchMainView('portal');
+}
+
+function bindEvents() {
+  document.getElementById('brandHomeBtn').addEventListener('click', function () {
+    activeCategory = 'All Games';
+    searchQuery = '';
+    document.getElementById('searchInput').value = '';
+    renderCategories();
+    switchMainView('portal');
+  });
+
+  document.getElementById('navPortalBtn').addEventListener('click', function () {
+    switchMainView('portal');
+  });
+
+  document.getElementById('resumeGameHeaderBtn').addEventListener('click', function () {
+    if (currentGame) {
+      switchMainView('player');
+    }
+  });
+
+  document.getElementById('sortSelect').addEventListener('change', function (e) {
+    sortMode = e.target.value;
+    renderPortalGrid();
+  });
+
+  document.getElementById('theaterModeBtn').addEventListener('click', function () {
+    isTheaterMode = !isTheaterMode;
+    var pv = document.getElementById('playerView');
+    var btn = document.getElementById('theaterModeBtn');
+    if (isTheaterMode) {
+      pv.classList.add('theater-mode-active');
+      btn.setAttribute('aria-pressed', 'true');
+      showToast('Theater Mode Enabled');
+    } else {
+      pv.classList.remove('theater-mode-active');
+      btn.setAttribute('aria-pressed', 'false');
+      showToast('Theater Mode Disabled');
+    }
+  });
+
+  document.getElementById('shareGameBtn').addEventListener('click', function () {
+    if (!currentGame) return;
+    var shareUrl = currentGame.url || window.location.href;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareUrl).then(function () {
+        showToast('Game link copied to clipboard!');
+      }).catch(function () {
+        showToast('Share link: ' + shareUrl);
+      });
+    } else {
+      showToast('Share link: ' + shareUrl);
+    }
+  });
+
+  var starBtns = document.querySelectorAll('#starRatingContainer button');
+  for (var s = 0; s < starBtns.length; s++) {
+    (function (index) {
+      starBtns[index].addEventListener('click', function () {
+        if (!currentGame) return;
+        var ratingVal = index + 1;
+        userRatings[currentGame.id] = ratingVal;
+        saveRatings();
+        updateRatingUI();
+        var earned = awardOncePerAction('rated', currentGame.id, 10, 'Rated ' + ratingVal + ' stars!');
+        if (!earned) showToast('Updated rating to ' + ratingVal + ' stars');
+        renderPortalGrid();
+      });
+    })(s);
+  }
+
+  document.getElementById('searchInput').addEventListener('input', function (e) {
+    searchQuery = e.target.value || '';
+    if (document.getElementById('portalView').classList.contains('hidden')) {
+      switchMainView('portal');
+    } else {
+      renderPortalGrid();
+    }
+  });
+
+  document.getElementById('resetFiltersBtn').addEventListener('click', function () {
+    activeCategory = 'All Games';
+    searchQuery = '';
+    document.getElementById('searchInput').value = '';
+    renderCategories();
+    renderPortalGrid();
+  });
+
+  document.getElementById('backToArcadeBtn').addEventListener('click', function () {
+    switchMainView('portal');
+  });
+
+  document.getElementById('openExternalBtn').addEventListener('click', function () {
+    if (currentGame && isSafeHttpsUrl(currentGame.url)) {
+      window.open(currentGame.url, '_blank', 'noopener,noreferrer');
+    }
+  });
+
+  document.getElementById('likeGameBtn').addEventListener('click', function () {
+    if (!currentGame) return;
+    if (likedIds[currentGame.id]) {
+      delete likedIds[currentGame.id];
+    } else {
+      likedIds[currentGame.id] = true;
+      awardOncePerAction('liked', currentGame.id, 15, 'Added to Favorites!');
+    }
+    saveLikes();
+    updateLikeUI();
+  });
+
+  document.getElementById('reloadGameBtn').addEventListener('click', function () {
+    if (!currentGame || !isSafeHttpsUrl(currentGame.url)) return;
+    var iframe = document.getElementById('gameIframe');
+    iframe.src = currentGame.url;
+    showToast('Reloaded ' + currentGame.title);
+  });
+
+  document.getElementById('fullscreenGameBtn').addEventListener('click', function () {
+    var wrapper = document.getElementById('gameFrameWrapper');
+    if (wrapper.requestFullscreen) {
+      wrapper.requestFullscreen();
+    } else if (wrapper.webkitRequestFullscreen) {
+      wrapper.webkitRequestFullscreen();
+    } else {
+      showToast('Use your browser fullscreen option on mobile Safari.');
+    }
+  });
+
+  var gameWrapper = document.getElementById('gameFrameWrapper');
+  var gameIframe = document.getElementById('gameIframe');
+  gameWrapper.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  gameWrapper.addEventListener('selectstart', function (e) { e.preventDefault(); });
+  gameIframe.addEventListener('load', function () { applyIframeNoSelect(gameIframe); });
+
+  document.getElementById('openPublishModalBtn').addEventListener('click', openPublishModal);
+  document.getElementById('closePublishModalBtn').addEventListener('click', closePublishModal);
+  document.getElementById('cancelPublishBtn').addEventListener('click', closePublishModal);
+
+  document.getElementById('regenCoverBtn').addEventListener('click', function () {
+    var t = document.getElementById('pubTitleInput').value.trim() || 'Nova Game';
+    var c = document.getElementById('pubCategorySelect').value;
+    document.getElementById('pubIconPreview').src = generateAutoThumbnailDataUrl(t, c);
+    document.getElementById('pubIconUrlInput').value = '';
+  });
+
+  document.getElementById('pubIconUrlInput').addEventListener('input', function () {
+    var val = this.value.trim();
+    if (isSafeHttpsUrl(val)) {
+      document.getElementById('pubIconPreview').src = val;
+    }
+  });
+
+  document.getElementById('pubIconFileInput').addEventListener('change', function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (file.size > 512 * 1024) {
+      showPublishError('Cover image must be 512 KB or smaller.');
+      e.target.value = '';
+      return;
+    }
+    showPublishError('');
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var res = ev.target && ev.target.result;
+      if (isSafeIconSource(res)) {
+        document.getElementById('pubIconPreview').src = res;
+        document.getElementById('pubIconUrlInput').value = '';
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById('publishForm').addEventListener('submit', handlePublishSubmit);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      closePublishModal();
+      closeAuthModal();
+    }
+  });
+}
+
+function initApp() {
+  if (initialized) return;
+  initialized = true;
+  loadState();
+  bindEvents();
+  renderCategories();
+  renderPortalGrid();
+  initSupabaseAuth();
+  loadCloudCommunityGames();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initApp);
+} else {
+  initApp();
+}
+initApp();
+})();
+</script>
+</body>
+</html>
