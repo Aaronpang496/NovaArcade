@@ -217,7 +217,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
       </button>
     </div>
-    <p class="text-xs text-slate-300">Submissions are validated and reviewed before appearing in Community Live (limit 5 per 24 hours).</p>
+    <p class="text-xs text-slate-300">Valid game links publish immediately to Community Live using your current cloud table.</p>
     <form id="publishForm" class="space-y-3.5">
       <div>
         <label for="pubTitleInput" class="block text-xs font-bold text-slate-200 mb-1">Game Title *</label>
@@ -227,7 +227,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
         <label for="pubUrlInput" class="block text-xs font-bold text-slate-200 mb-1">Game URL (https://...) *</label>
         <input id="pubUrlInput" type="url" required pattern="https://.*" placeholder="https://username.github.io/my-game/" class="w-full bg-slate-950 border border-white/15 focus:border-sky-400 rounded-2xl px-3.5 py-2.5 text-sm text-white" />
       </div>
-      <div class="grid grid-cols-2 gap-3">
+      <div>
         <div>
           <label for="pubCategorySelect" class="block text-xs font-bold text-slate-200 mb-1">Category</label>
           <select id="pubCategorySelect" class="w-full bg-slate-950 border border-white/15 focus:border-sky-400 rounded-2xl px-3 py-2.5 text-sm text-white">
@@ -237,33 +237,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
             <option value="Sandbox & Sim">Sandbox & Sim</option>
           </select>
         </div>
-        <div class="flex items-end pb-2">
-          <label for="pubFeaturedCheckbox" class="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-200">
-            <input id="pubFeaturedCheckbox" type="checkbox" class="w-4 h-4 rounded accent-sky-400" />
-            <span>Featured Big Tile (2×2)</span>
-          </label>
-        </div>
       </div>
-      <div>
-        <div class="flex items-center justify-between mb-1">
-          <label for="pubIconUrlInput" class="block text-xs font-bold text-slate-200">Game Cover Icon (HTTPS URL or &le;512KB image)</label>
-          <button type="button" id="regenCoverBtn" class="text-[11px] font-extrabold text-sky-300 hover:underline">New Auto-Cover</button>
-        </div>
-        <div class="flex items-center gap-3">
-          <img id="pubIconPreview" src="" alt="Cover Preview" class="w-16 h-16 rounded-2xl object-cover bg-slate-800 border-2 border-white/25 shrink-0" />
-          <div class="flex-1 space-y-2">
-            <input id="pubIconUrlInput" type="url" placeholder="https://example.com/cover.png" class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white" />
-            <label for="pubIconFileInput" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer transition">
-              <span>Upload Image File</span>
-              <input id="pubIconFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
-            </label>
-          </div>
-        </div>
-      </div>
+      <p class="text-xs text-slate-400">Your current cloud table stores title, category, creator, and game URL. The portal generates cover art automatically; featured tiles and uploaded covers are not supported by this schema.</p>
       <p id="publishErrorMsg" class="hidden text-xs font-bold text-rose-400 bg-rose-950/60 border border-rose-500/40 rounded-xl px-3 py-2"></p>
       <div class="pt-2 flex items-center justify-end gap-2">
         <button type="button" id="cancelPublishBtn" class="px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">Cancel</button>
-        <button type="submit" id="submitPublishBtn" class="px-5 py-2.5 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs sm:text-sm shadow-lg">Submit for Review</button>
+        <button type="submit" id="submitPublishBtn" class="px-5 py-2.5 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs sm:text-sm shadow-lg">Publish Live Now</button>
       </div>
     </form>
   </div>
@@ -571,32 +550,10 @@ const modalManager = new ModalFocusManager();
 
 return { modalManager };
 })();
-const supabaseModule = (() => { const { APP_CONFIG } = configModule; const { sanitizeCategory, validateAndNormalizeGameUrl, validateCoverImageFile, isSafeHttpOrDataIcon } = securityModule;
+const supabaseModule = (() => { const { APP_CONFIG } = configModule; const { sanitizeCategory, validateAndNormalizeGameUrl } = securityModule;
 const sb = window.supabase
   ? window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY)
   : null;
-
-function getMissingColumnName(error) {
-  const message = [error?.message, error?.details, error?.hint]
-    .filter(Boolean)
-    .join(' ');
-  const missingColumn = message.match(/column\s+(?:[\w"]+\.)*["']?([a-z_][\w]*)["']?\s+does not exist/i);
-  if (missingColumn) return missingColumn[1].toLowerCase();
-  const schemaCacheColumn = message.match(/could not find the ['"]([^'"]+)['"] column/i);
-  return schemaCacheColumn ? schemaCacheColumn[1].toLowerCase() : null;
-}
-
-function isMissingFeaturedColumn(error) {
-  const message = [error?.message, error?.details, error?.hint].filter(Boolean).join(' ').toLowerCase();
-  return getMissingColumnName(error) === 'featured' ||
-    (message.includes('featured') && ['42703', 'PGRST204'].includes(error?.code));
-}
-
-function getCommunityGameUrlColumn(row) {
-  const knownColumns = ['url', 'game_url', 'gameUrl', 'game_link', 'gameLink', 'play_url', 'playUrl', 'website_url', 'link', 'href'];
-  return knownColumns.find((column) => Object.prototype.hasOwnProperty.call(row, column)) ||
-    Object.keys(row).find((column) => /(?:url|link|href)$/i.test(column));
-}
 
 async function getCurrentUser() {
   if (!sb) return null;
@@ -627,98 +584,37 @@ async function signOutUser() {
   await sb.auth.signOut();
 }
 
-async function uploadCoverImageToStorage(file, userId) {
-  if (!sb) throw new Error('Cloud storage is unavailable.');
-  const check = validateCoverImageFile(file);
-  if (!check.ok) throw new Error(check.error);
-
-  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-  const rand = typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID().slice(0, 8)
-    : Math.random().toString(36).slice(2, 10);
-  const filePath = `${userId}/${Date.now()}-${rand}.${ext}`;
-
-  const { error: uploadError } = await sb.storage
-    .from(APP_CONFIG.COVER_BUCKET)
-    .upload(filePath, file, {
-      contentType: file.type,
-      cacheControl: '3600',
-      upsert: false
-    });
-
-  if (uploadError) {
-    throw new Error(`Cover upload failed: ${uploadError.message}`);
-  }
-
-  const { data } = sb.storage.from(APP_CONFIG.COVER_BUCKET).getPublicUrl(filePath);
-  if (!data?.publicUrl) {
-    throw new Error('Could not resolve public URL for uploaded cover.');
-  }
-  return data.publicUrl;
-}
-
-async function fetchApprovedCommunityGames(fallbackCoverFn) {
+async function fetchCommunityGames(fallbackCoverFn) {
   if (!sb) {
     return { games: [], error: 'Cloud service unavailable.' };
   }
   try {
-    const approvalFilters = [
-      { column: 'status', value: 'approved' },
-      { column: 'approval_status', value: 'approved' },
-      { column: 'moderation_status', value: 'approved' },
-      { column: 'is_approved', value: true },
-      { column: 'approved', value: true }
-    ];
-    let data;
-    let approvalColumnFound = false;
+    const { data, error } = await sb
+      .from('community_games')
+      .select('id, creator_id, creator_name, title, category, external_url, created_at')
+      .order('created_at', { ascending: false })
+      .limit(60);
 
-    for (const filter of approvalFilters) {
-      const { data: rows, error } = await sb
-        .from('community_games')
-        .select('*')
-        .eq(filter.column, filter.value)
-        .limit(60);
+    if (error) throw error;
 
-      if (!error) {
-        data = rows;
-        approvalColumnFound = true;
-        break;
-      }
-
-      if (getMissingColumnName(error) !== filter.column) throw error;
-    }
-
-    if (!approvalColumnFound) {
-      throw new Error('Community games table needs an approval column (status, approval_status, moderation_status, is_approved, or approved).');
-    }
-
-    const rows = data || [];
-    if (rows.length && !getCommunityGameUrlColumn(rows[0])) {
-      const availableColumns = Object.keys(rows[0]).join(', ');
-      throw new Error(`Community games table has no supported game URL column. Available columns: ${availableColumns}`);
-    }
-
-    const games = rows.reduce((result, row) => {
-      const rawUrl = row[getCommunityGameUrlColumn(row)];
-      const urlCheck = validateAndNormalizeGameUrl(rawUrl);
+    const games = (data || []).reduce((result, row) => {
+      const urlCheck = validateAndNormalizeGameUrl(row.external_url);
       if (!urlCheck.ok) return result;
 
       const title = String(row.title || 'Community Game').slice(0, 60);
       const category = sanitizeCategory(row.category);
-      const rawIcon = row.icon || row.icon_url || row.cover_url || row.cover_image_url || row.image_url;
-      const icon = isSafeHttpOrDataIcon(rawIcon) ? rawIcon.trim() : fallbackCoverFn(title, category);
       result.push({
         id: 'cloud-' + row.id,
         title,
         category,
-        featured: Boolean(row.featured),
-        icon,
+        featured: false,
+        icon: fallbackCoverFn(title, category),
         url: urlCheck.url,
         likes: 0,
         rating: 4.5,
         isCustom: true,
         isCloud: true,
-        developer: String(row.developer || row.creator_name || 'Community').slice(0, 40)
+        developer: String(row.creator_name || 'Community').slice(0, 40)
       });
       return result;
     }, []);
@@ -730,7 +626,7 @@ async function fetchApprovedCommunityGames(fallbackCoverFn) {
 }
 
 async function submitCommunityGame(
-  { title, rawUrl, category, featured, coverFile, coverUrlInput },
+  { title, rawUrl, category },
   user
 ) {
   if (!sb) return { ok: false, error: 'Cloud service is unavailable.' };
@@ -743,53 +639,21 @@ async function submitCommunityGame(
   const urlCheck = validateAndNormalizeGameUrl(rawUrl);
   if (!urlCheck.ok) return { ok: false, error: urlCheck.error };
 
-  let finalIconUrl = null;
-  try {
-    if (coverFile) {
-      finalIconUrl = await uploadCoverImageToStorage(coverFile, user.id);
-    } else if (coverUrlInput && coverUrlInput.trim()) {
-      const iconCheck = validateAndNormalizeGameUrl(coverUrlInput);
-      if (!iconCheck.ok) return { ok: false, error: `Cover URL error: ${iconCheck.error}` };
-      finalIconUrl = iconCheck.url;
-    }
-  } catch (err) {
-    return { ok: false, error: err?.message || 'Image upload failed.' };
-  }
-
   const devName =
     user.user_metadata?.user_name ||
     user.user_metadata?.full_name ||
     (user.email ? user.email.split('@')[0] : 'Creator');
 
-  const submission = {
-    title: cleanTitle.slice(0, 60),
-    category: sanitizeCategory(category),
-    icon: finalIconUrl,
-    url: urlCheck.url,
-    normalized_url: urlCheck.url,
-    developer: String(devName).slice(0, 40),
-    user_id: user.id,
-    status: 'pending'
-  };
-
-  let { data, error } = await sb
+  const { error } = await sb
     .from('community_games')
-    .insert([
-      {
-        ...submission,
-        featured: Boolean(featured),
-      }
-    ])
-    .select('id, status')
-    .single();
-
-  if (error && isMissingFeaturedColumn(error)) {
-    ({ data, error } = await sb
-      .from('community_games')
-      .insert([submission])
-      .select('id, status')
-      .single());
-  }
+    .insert([{
+      creator_id: user.id,
+      creator_name: String(devName).slice(0, 40),
+      title: cleanTitle.slice(0, 60),
+      category: sanitizeCategory(category),
+      html_code: '',
+      external_url: urlCheck.url
+    }]);
 
   if (error) {
     if (error.code === '23505') {
@@ -798,7 +662,7 @@ async function submitCommunityGame(
     return { ok: false, error: error.message || 'Submission rejected by database.' };
   }
 
-  return { ok: true, status: data?.status || 'pending' };
+  return { ok: true };
 }
 
 async function fetchAllGameStats(userId) {
@@ -897,13 +761,13 @@ async function reportGameInDb(gameId, userId, reason) {
   return { ok: true };
 }
 
-return { sb, getCurrentUser, signInWithGitHub, signInWithEmail, signUpWithEmail, signOutUser, fetchApprovedCommunityGames, submitCommunityGame, fetchAllGameStats, toggleGameLikeInDb, upsertGameRatingInDb, reportGameInDb };
+return { sb, getCurrentUser, signInWithGitHub, signInWithEmail, signUpWithEmail, signOutUser, fetchCommunityGames, submitCommunityGame, fetchAllGameStats, toggleGameLikeInDb, upsertGameRatingInDb, reportGameInDb };
 })();
 const { APP_CONFIG } = configModule;
 const { DEFAULT_GAMES } = catalogModule;
-const { sanitizeCategory, validateAndNormalizeGameUrl, validateCoverImageFile } = securityModule;
+const { sanitizeCategory, validateAndNormalizeGameUrl } = securityModule;
 const { modalManager } = accessibilityModule;
-const { sb, getCurrentUser, signInWithGitHub, signInWithEmail, signUpWithEmail, signOutUser, fetchApprovedCommunityGames, submitCommunityGame, fetchAllGameStats, toggleGameLikeInDb, upsertGameRatingInDb, reportGameInDb } = supabaseModule;
+const { sb, getCurrentUser, signInWithGitHub, signInWithEmail, signUpWithEmail, signOutUser, fetchCommunityGames, submitCommunityGame, fetchAllGameStats, toggleGameLikeInDb, upsertGameRatingInDb, reportGameInDb } = supabaseModule;
 let cloudGames = [];
 let localDraftGames = [];
 let statsByGame = {};
@@ -920,7 +784,6 @@ let currentGame = null;
 let isTheaterMode = false;
 let currentUser = null;
 let pendingPostAuthAction = null;
-let selectedCoverFile = null;
 let isLoadingCloud = true;
 let cloudLoadError = null;
 
@@ -1163,17 +1026,13 @@ function openPublishModal() {
     return;
   }
   const modal = document.getElementById('publishModal');
-  selectedCoverFile = null;
   document.getElementById('publishForm').reset();
   showPublishError('');
-  const autoThumb = generateAutoThumbnailDataUrl('Nova Game', 'Action');
-  document.getElementById('pubIconPreview').src = autoThumb;
-  document.getElementById('submitPublishBtn').textContent = 'Submit for Review';
+  document.getElementById('submitPublishBtn').textContent = 'Publish Live Now';
   modalManager.open(modal, { displayStyle: 'flex' });
 }
 
 function closePublishModal() {
-  selectedCoverFile = null;
   showPublishError('');
   modalManager.close(document.getElementById('publishModal'));
 }
@@ -1257,7 +1116,7 @@ function renderPortalGrid() {
     } else if (activeCategory === 'Recent') {
       matchesCat = recentIds.includes(g.id);
     } else if (activeCategory === 'Community Live') {
-      // Strictly show cloud-approved games under Community Live (exclude local drafts)
+      // Community Live contains games returned by the cloud table.
       matchesCat = Boolean(g.isCloud);
     } else if (activeCategory !== 'All Games') {
       matchesCat = g.category === activeCategory;
@@ -1484,7 +1343,7 @@ async function syncStatsAndCloudCatalog() {
   updateCloudStatusBanner();
 
   const [cloudRes, statsRes] = await Promise.all([
-    fetchApprovedCommunityGames(generateAutoThumbnailDataUrl),
+    fetchCommunityGames(generateAutoThumbnailDataUrl),
     fetchAllGameStats(currentUser?.id || null)
   ]);
 
@@ -1514,27 +1373,18 @@ async function handlePublishSubmit(e) {
   const title = document.getElementById('pubTitleInput').value.trim();
   const rawUrl = document.getElementById('pubUrlInput').value.trim();
   const category = sanitizeCategory(document.getElementById('pubCategorySelect').value);
-  const featured = document.getElementById('pubFeaturedCheckbox').checked;
-  const coverUrlInput = document.getElementById('pubIconUrlInput').value.trim();
 
   const submitBtn = document.getElementById('submitPublishBtn');
   submitBtn.disabled = true;
-  submitBtn.textContent = selectedCoverFile ? 'Uploading Cover...' : 'Submitting...';
+  submitBtn.textContent = 'Publishing...';
 
   const result = await submitCommunityGame(
-    {
-      title,
-      rawUrl,
-      category,
-      featured,
-      coverFile: selectedCoverFile,
-      coverUrlInput
-    },
+    { title, rawUrl, category },
     currentUser
   );
 
   submitBtn.disabled = false;
-  submitBtn.textContent = 'Submit for Review';
+  submitBtn.textContent = 'Publish Live Now';
 
   if (!result.ok) {
     showPublishError(result.error);
@@ -1542,13 +1392,9 @@ async function handlePublishSubmit(e) {
   }
 
   closePublishModal();
-  if (result.status === 'approved') {
-    showToast(`"${title}" is now live in Community Live!`);
-    await syncStatsAndCloudCatalog();
-  } else {
-    showToast(`"${title}" submitted for review! It will appear once approved.`);
-  }
-  addXp(100, 'Submitted a community game!');
+  showToast(`"${title}" is now live in Community Live!`);
+  await syncStatsAndCloudCatalog();
+  addXp(100, 'Published a game!');
   switchMainView('portal');
 }
 
@@ -1749,41 +1595,6 @@ function bindEvents() {
   document.getElementById('closePublishModalBtn').addEventListener('click', closePublishModal);
   document.getElementById('cancelPublishBtn').addEventListener('click', closePublishModal);
   document.getElementById('publishForm').addEventListener('submit', handlePublishSubmit);
-
-  document.getElementById('regenCoverBtn').addEventListener('click', () => {
-    selectedCoverFile = null;
-    document.getElementById('pubIconFileInput').value = '';
-    document.getElementById('pubIconUrlInput').value = '';
-    const titleVal = document.getElementById('pubTitleInput').value.trim() || 'Nova Game';
-    const catVal = document.getElementById('pubCategorySelect').value;
-    document.getElementById('pubIconPreview').src = generateAutoThumbnailDataUrl(titleVal, catVal);
-  });
-
-  document.getElementById('pubIconUrlInput').addEventListener('input', (e) => {
-    const val = e.target.value.trim();
-    if (val && validateAndNormalizeGameUrl(val).ok) {
-      selectedCoverFile = null;
-      document.getElementById('pubIconFileInput').value = '';
-      document.getElementById('pubIconPreview').src = val;
-    }
-  });
-
-  document.getElementById('pubIconFileInput').addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const check = validateCoverImageFile(file);
-    if (!check.ok) {
-      showPublishError(check.error);
-      e.target.value = '';
-      selectedCoverFile = null;
-      return;
-    }
-    showPublishError('');
-    selectedCoverFile = file;
-    document.getElementById('pubIconUrlInput').value = '';
-    const objectUrl = URL.createObjectURL(file);
-    document.getElementById('pubIconPreview').src = objectUrl;
-  });
 
   document.getElementById('reportGameBtn').addEventListener('click', openReportModal);
   document.getElementById('closeReportModalBtn').addEventListener('click', closeReportModal);
