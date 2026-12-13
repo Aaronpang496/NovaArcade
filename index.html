@@ -323,7 +323,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 <script type="module">
 'use strict';
-
 const configModule = (() => {
 const APP_CONFIG = {
   SUPABASE_URL: 'https://hadwcabmyvtjxmpctpjl.supabase.co',
@@ -367,9 +366,8 @@ const APP_CONFIG = {
   ]
 };
 
-  return { APP_CONFIG };
+return { APP_CONFIG };
 })();
-
 const catalogModule = (() => {
 // NovaArcade Default Games Catalog
 const DEFAULT_GAMES = [
@@ -408,11 +406,9 @@ const DEFAULT_GAMES = [
   {id:'framed',title:'Framed',url:'https://framed.wtf/',icon:'https://i.postimg.cc/6pSsW6YJ/IMG-0022.jpg',category:'Puzzle & Strategy',featured:false,likes:267,rating:4.3,isCustom:false,developer:'Framed'}
 ];
 
-  return { DEFAULT_GAMES };
+return { DEFAULT_GAMES };
 })();
-
-const securityModule = (() => {
-  const { APP_CONFIG } = configModule;
+const securityModule = (() => { const { APP_CONFIG } = configModule;
 function sanitizeCategory(cat) {
   return APP_CONFIG.ALLOWED_GAME_CATEGORIES.includes(cat) ? cat : 'Action';
 }
@@ -477,9 +473,8 @@ function validateCoverImageFile(file) {
   return { ok: true };
 }
 
-  return { sanitizeCategory, validateAndNormalizeGameUrl, isSafeHttpOrDataIcon, validateCoverImageFile };
+return { sanitizeCategory, validateAndNormalizeGameUrl, isSafeHttpOrDataIcon, validateCoverImageFile };
 })();
-
 const accessibilityModule = (() => {
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -574,12 +569,9 @@ class ModalFocusManager {
 
 const modalManager = new ModalFocusManager();
 
-  return { modalManager };
+return { modalManager };
 })();
-
-const supabaseModule = (() => {
-  const { APP_CONFIG } = configModule;
-  const { sanitizeCategory, validateAndNormalizeGameUrl, validateCoverImageFile, isSafeHttpOrDataIcon } = securityModule;
+const supabaseModule = (() => { const { APP_CONFIG } = configModule; const { sanitizeCategory, validateAndNormalizeGameUrl, validateCoverImageFile, isSafeHttpOrDataIcon } = securityModule;
 const sb = window.supabase
   ? window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY)
   : null;
@@ -660,21 +652,12 @@ async function fetchApprovedCommunityGames(fallbackCoverFn) {
     return { games: [], error: 'Cloud service unavailable.' };
   }
   try {
-    let { data, error } = await sb
+    const { data, error } = await sb
       .from('community_games')
-      .select('id, title, category, featured, icon, url, developer, status, created_at')
+      .select('id, title, category, icon, url, developer, status, created_at')
       .eq('status', 'approved')
       .order('created_at', { ascending: false })
       .limit(60);
-
-    if (error && isMissingFeaturedColumn(error)) {
-      ({ data, error } = await sb
-        .from('community_games')
-        .select('id, title, category, icon, url, developer, status, created_at')
-        .eq('status', 'approved')
-        .order('created_at', { ascending: false })
-        .limit(60));
-    }
 
     if (error) throw error;
 
@@ -875,15 +858,13 @@ async function reportGameInDb(gameId, userId, reason) {
   return { ok: true };
 }
 
-  return { sb, getCurrentUser, signInWithGitHub, signInWithEmail, signUpWithEmail, signOutUser, fetchApprovedCommunityGames, submitCommunityGame, fetchAllGameStats, toggleGameLikeInDb, upsertGameRatingInDb, reportGameInDb };
+return { sb, getCurrentUser, signInWithGitHub, signInWithEmail, signUpWithEmail, signOutUser, fetchApprovedCommunityGames, submitCommunityGame, fetchAllGameStats, toggleGameLikeInDb, upsertGameRatingInDb, reportGameInDb };
 })();
-
 const { APP_CONFIG } = configModule;
 const { DEFAULT_GAMES } = catalogModule;
 const { sanitizeCategory, validateAndNormalizeGameUrl, validateCoverImageFile } = securityModule;
 const { modalManager } = accessibilityModule;
 const { sb, getCurrentUser, signInWithGitHub, signInWithEmail, signUpWithEmail, signOutUser, fetchApprovedCommunityGames, submitCommunityGame, fetchAllGameStats, toggleGameLikeInDb, upsertGameRatingInDb, reportGameInDb } = supabaseModule;
-
 let cloudGames = [];
 let localDraftGames = [];
 let statsByGame = {};
