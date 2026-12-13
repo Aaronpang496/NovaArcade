@@ -10,16 +10,20 @@ export const sb = window.supabase
   ? window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY)
   : null;
 
-function isMissingFeaturedColumn(error) {
+function getMissingColumnName(error) {
   const message = [error?.message, error?.details, error?.hint]
     .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-  return message.includes('featured') && (
-    message.includes('column') ||
-    error?.code === '42703' ||
-    error?.code === 'PGRST204'
-  );
+    .join(' ');
+  const missingColumn = message.match(/column\s+(?:[\w"]+\.)*["']?([a-z_][\w]*)["']?\s+does not exist/i);
+  if (missingColumn) return missingColumn[1].toLowerCase();
+  const schemaCacheColumn = message.match(/could not find the ['"]([^'"]+)['"] column/i);
+  return schemaCacheColumn ? schemaCacheColumn[1].toLowerCase() : null;
+}
+
+function isMissingFeaturedColumn(error) {
+  const message = [error?.message, error?.details, error?.hint].filter(Boolean).join(' ').toLowerCase();
+  return getMissingColumnName(error) === 'featured' ||
+    (message.includes('featured') && ['42703', 'PGRST204'].includes(error?.code));
 }
 
 export async function getCurrentUser() {
@@ -86,14 +90,28 @@ export async function fetchApprovedCommunityGames(fallbackCoverFn) {
     return { games: [], error: 'Cloud service unavailable.' };
   }
   try {
-    const { data, error } = await sb
-      .from('community_games')
-      .select('id, title, category, icon, url, developer, status, created_at')
-      .eq('status', 'approved')
-      .order('created_at', { ascending: false })
-      .limit(60);
+    const optionalColumns = new Set(['category', 'icon', 'developer', 'created_at']);
+    const columns = ['id', 'title', 'url', 'status', ...optionalColumns];
+    let data;
+    let error;
 
-    if (error) throw error;
+    while (true) {
+      let query = sb
+        .from('community_games')
+        .select(columns.join(', '))
+        .eq('status', 'approved');
+      if (columns.includes('created_at')) {
+        query = query.order('created_at', { ascending: false });
+      }
+
+      ({ data, error } = await query.limit(60));
+      if (!error) break;
+
+      const missingColumn = getMissingColumnName(error);
+      if (!missingColumn || !optionalColumns.has(missingColumn)) throw error;
+      optionalColumns.delete(missingColumn);
+      columns.splice(columns.indexOf(missingColumn), 1);
+    }
 
     const games = (data || [])
       .filter((row) => validateAndNormalizeGameUrl(row.url).ok)
