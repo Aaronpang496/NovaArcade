@@ -1,230 +1,183 @@
-import { APP_CONFIG } from './config.js';
-import {
-  sanitizeCategory,
-  validateAndNormalizeGameUrl
-} from './security.js';
+// ./supabase-service.js
+// Complete public-read + silent-guest service for NovaArcade (likes & ratings visible to everyone)
 
-export const sb = window.supabase
-  ? window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY)
-  : null;
+const NOVA_SB_URL = 'https://hadwcabmyvtjxmpctpjl.supabase.co';
+const NOVA_SB_KEY = 'sb_publishable_CNn6EarWkG8t7F1h3Hk9Tw_MWq1224p';
 
-export async function getCurrentUser() {
-  if (!sb) return null;
-  const { data } = await sb.auth.getSession();
-  return data?.session?.user || null;
-}
+let cachedClient = null;
 
-export async function signInWithGitHub() {
-  if (!sb) return { error: { message: 'Cloud service unavailable.' } };
-  return sb.auth.signInWithOAuth({
-    provider: 'github',
-    options: { redirectTo: window.location.origin + window.location.pathname }
-  });
-}
-
-export async function signInWithEmail(email, password) {
-  if (!sb) return { error: { message: 'Cloud service unavailable.' } };
-  return sb.auth.signInWithPassword({ email, password });
-}
-
-export async function signUpWithEmail(email, password) {
-  if (!sb) return { error: { message: 'Cloud service unavailable.' } };
-  return sb.auth.signUp({ email, password });
-}
-
-export async function signOutUser() {
-  if (!sb) return;
-  await sb.auth.signOut();
-}
-
-export async function fetchCommunityGames(fallbackCoverFn) {
-  if (!sb) {
-    return { games: [], error: 'Cloud service unavailable.' };
+export function getSupabaseClient() {
+  if (cachedClient) return cachedClient;
+  if (typeof window !== 'undefined' && window.supabase && typeof window.supabase.createClient === 'function') {
+    cachedClient = window.supabase.createClient(NOVA_SB_URL, NOVA_SB_KEY);
+    return cachedClient;
   }
+  return null;
+}
+
+export function clampRating(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 0;
+  return Math.max(0, Math.min(5, Number(num.toFixed(2))));
+}
+
+export function sanitizeText(val, maxLen = 200) {
+  return String(val ?? '')
+    .replace(/[<>]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export async function getCurrentSessionUser() {
+  const client = getSupabaseClient();
+  if (!client || !client.auth) return null;
   try {
-    const { data, error } = await sb
-      .from('community_games')
-      .select('id, creator_name, title, category, external_url, created_at')
-      .order('created_at', { ascending: false })
-      .limit(60);
-
-    if (error) throw error;
-
-    const games = (data || []).reduce((result, row) => {
-      const urlCheck = validateAndNormalizeGameUrl(row.external_url);
-      if (!urlCheck.ok) return result;
-
-      const title = String(row.title || 'Community Game').slice(0, 60);
-      const category = sanitizeCategory(row.category);
-      result.push({
-        id: 'cloud-' + row.id,
-        title,
-        category,
-        featured: false,
-        icon: fallbackCoverFn(title, category),
-        url: urlCheck.url,
-        likes: 0,
-        rating: 4.5,
-        isCustom: true,
-        isCloud: true,
-        developer: String(row.creator_name || 'Community').slice(0, 40)
-      });
-      return result;
-    }, []);
-
-    return { games, error: null };
-  } catch (err) {
-    const message = err?.message || 'Failed to load community games.';
-    if (err?.code === '42501' || /permission denied for table community_games/i.test(message)) {
-      return {
-        games: [],
-        error: 'Supabase denied access to community_games. Grant public SELECT access and add the matching RLS read policy in Supabase.'
-      };
-    }
-    return { games: [], error: message };
+    const { data, error } = await client.auth.getSession();
+    if (error || !data || !data.session) return null;
+    return data.session.user || null;
+  } catch (_) {
+    return null;
   }
 }
 
-export async function submitCommunityGame(
-  { title, rawUrl, category },
-  user
-) {
-  if (!sb) return { ok: false, error: 'Cloud service is unavailable.' };
-  if (!user) return { ok: false, error: 'Please sign in before submitting a game.' };
-
-  const cleanTitle = String(title || '').trim();
-  if (!cleanTitle) return { ok: false, error: 'Please enter a Game Title.' };
-  if (cleanTitle.length > 60) return { ok: false, error: 'Game Title must be 60 characters or fewer.' };
-
-  const urlCheck = validateAndNormalizeGameUrl(rawUrl);
-  if (!urlCheck.ok) return { ok: false, error: urlCheck.error };
-
-  const devName =
-    user.user_metadata?.user_name ||
-    user.user_metadata?.full_name ||
-    (user.email ? user.email.split('@')[0] : 'Creator');
-
-  const { error } = await sb
-    .from('community_games')
-    .insert([{
-      creator_id: user.id,
-      creator_name: String(devName).slice(0, 40),
-      title: cleanTitle.slice(0, 60),
-      category: sanitizeCategory(category),
-      html_code: '',
-      external_url: urlCheck.url
-    }]);
-
-  if (error) {
-    if (error.code === '23505') {
-      return { ok: false, error: 'This game URL has already been submitted to the portal.' };
-    }
-    return { ok: false, error: error.message || 'Submission rejected by database.' };
-  }
-
-  return { ok: true };
-}
-
-export async function fetchAllGameStats(userId) {
-  if (!sb) return { statsByGame: {}, userLikes: {}, userRatings: {} };
+/**
+ * Public read: lets logged-out guests view likes & ratings without any error banner.
+ */
+export async function fetchPublicGameStats() {
+  const client = getSupabaseClient();
+  if (!client) return {};
 
   try {
-    const [summaryRes, userLikesRes, userRatingsRes] = await Promise.all([
-      sb.from('game_stats_summary').select('game_id, like_count, rating_count, avg_rating'),
-      userId
-        ? sb.from('game_likes').select('game_id').eq('user_id', userId)
-        : Promise.resolve({ data: [] }),
-      userId
-        ? sb.from('game_ratings').select('game_id, rating').eq('user_id', userId)
-        : Promise.resolve({ data: [] })
-    ]);
+    const { data, error } = await client
+      .from('games')
+      .select('id, title, likes_count, rating_avg, rating_count');
 
-    const failedResult = [summaryRes, userLikesRes, userRatingsRes].find((result) => result.error);
-    if (failedResult) throw failedResult.error;
+    if (error || !Array.isArray(data)) return {};
 
-    const statsByGame = {};
-    (summaryRes.data || []).forEach((row) => {
-      statsByGame[row.game_id] = {
-        likeCount: Number(row.like_count) || 0,
-        ratingCount: Number(row.rating_count) || 0,
-        avgRating: Number(row.avg_rating) || 0
+    const statsMap = {};
+    for (const row of data) {
+      const idKey = row.id !== undefined && row.id !== null ? String(row.id).toLowerCase() : '';
+      const titleKey = row.title ? String(row.title).toLowerCase() : '';
+
+      const entry = {
+        likes: Math.max(0, Number(row.likes_count) || 0),
+        ratingAvg: clampRating(row.rating_avg),
+        ratingCount: Math.max(0, Number(row.rating_count) || 0)
       };
-    });
 
-    const userLikes = {};
-    (userLikesRes.data || []).forEach((row) => {
-      userLikes[row.game_id] = true;
-    });
+      if (idKey) statsMap[idKey] = entry;
+      if (titleKey) statsMap[titleKey] = entry;
+    }
+    return statsMap;
+  } catch (_) {
+    return {};
+  }
+}
 
-    const userRatings = {};
-    (userRatingsRes.data || []).forEach((row) => {
-      userRatings[row.game_id] = Number(row.rating);
-    });
+/**
+ * Silent sync: exits quietly when not logged in so guests never see a sync error.
+ */
+export async function syncUserCloudState(localState = {}) {
+  const user = await getCurrentSessionUser();
+  if (!user) {
+    return { synced: false, reason: 'guest_mode' };
+  }
 
-    return { statsByGame, userLikes, userRatings };
-  } catch (err) {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { synced: false, reason: 'client_unavailable' };
+  }
+
+  try {
+    const safeFavorites = Array.isArray(localState.favorites)
+      ? localState.favorites.map((id) => sanitizeText(id, 80)).filter(Boolean)
+      : [];
+
+    const { error } = await client
+      .from('profiles')
+      .upsert(
+        {
+          id: user.id,
+          favorites: safeFavorites,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'id' }
+      );
+
+    if (error) {
+      return { synced: false, reason: 'upsert_skipped' };
+    }
+
+    return { synced: true, user };
+  } catch (_) {
+    return { synced: false, reason: 'network_skipped' };
+  }
+}
+
+/**
+ * Protected write: requires a signed-in user and validates bounds before updating games table.
+ */
+export async function updateGameRatingOrLike({ gameId, gameTitle, likesDelta = 0, newRating = null }) {
+  const user = await getCurrentSessionUser();
+  if (!user) {
+    return { ok: false, reason: 'login_required' };
+  }
+
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, reason: 'client_unavailable' };
+  }
+
+  const cleanId = sanitizeText(gameId, 80);
+  const cleanTitle = sanitizeText(gameTitle, 120);
+  if (!cleanId && !cleanTitle) {
+    return { ok: false, reason: 'missing_game' };
+  }
+
+  try {
+    let query = client.from('games').select('id, title, likes_count, rating_avg, rating_count');
+    query = cleanId ? query.eq('id', cleanId) : query.eq('title', cleanTitle);
+
+    const { data: existing, error: fetchError } = await query.maybeSingle();
+    if (fetchError || !existing) {
+      return { ok: false, reason: 'not_found' };
+    }
+
+    const nextLikes = Math.max(0, (Number(existing.likes_count) || 0) + (Number(likesDelta) || 0));
+    let nextRatingAvg = clampRating(existing.rating_avg);
+    let nextRatingCount = Math.max(0, Number(existing.rating_count) || 0);
+
+    if (newRating !== null && newRating !== undefined) {
+      const clampedScore = clampRating(newRating);
+      if (clampedScore >= 1 && clampedScore <= 5) {
+        const totalPoints = nextRatingAvg * nextRatingCount + clampedScore;
+        nextRatingCount += 1;
+        nextRatingAvg = clampRating(totalPoints / nextRatingCount);
+      }
+    }
+
+    const { error: updateError } = await client
+      .from('games')
+      .update({
+        likes_count: nextLikes,
+        rating_avg: nextRatingAvg,
+        rating_count: nextRatingCount
+      })
+      .eq('id', existing.id);
+
+    if (updateError) {
+      return { ok: false, reason: 'update_blocked' };
+    }
+
     return {
-      statsByGame: {},
-      userLikes: {},
-      userRatings: {},
-      error: err?.message || 'Failed to load game stats.'
+      ok: true,
+      stats: {
+        likes: nextLikes,
+        ratingAvg: nextRatingAvg,
+        ratingCount: nextRatingCount
+      }
     };
+  } catch (_) {
+    return { ok: false, reason: 'error' };
   }
-}
-
-export async function toggleGameLikeInDb(gameId, userId, currentlyLiked) {
-  if (!sb || !userId) return { ok: false, error: 'Sign in to like games.' };
-
-  if (currentlyLiked) {
-    const { error } = await sb
-      .from('game_likes')
-      .delete()
-      .match({ game_id: gameId, user_id: userId });
-    if (error) return { ok: false, error: error.message };
-  } else {
-    const { error } = await sb.from('game_likes').insert([{ game_id: gameId, user_id: userId }]);
-    if (error && error.code !== '23505') return { ok: false, error: error.message };
-  }
-  return { ok: true };
-}
-
-export async function upsertGameRatingInDb(gameId, userId, rating) {
-  if (!sb || !userId) return { ok: false, error: 'Sign in to rate games.' };
-
-  const { error } = await sb.from('game_ratings').upsert(
-    {
-      game_id: gameId,
-      user_id: userId,
-      rating,
-      updated_at: new Date().toISOString()
-    },
-    { onConflict: 'game_id,user_id' }
-  );
-
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
-}
-
-export async function reportGameInDb(gameId, userId, reason) {
-  if (!sb || !userId) return { ok: false, error: 'Sign in to report a game.' };
-  const cleanReason = String(reason || '').trim();
-  if (cleanReason.length < 5) {
-    return { ok: false, error: 'Please provide at least 5 characters explaining the issue.' };
-  }
-
-  const { error } = await sb.from('game_reports').insert([
-    {
-      game_id: gameId,
-      reporter_id: userId,
-      reason: cleanReason.slice(0, 300)
-    }
-  ]);
-
-  if (error) {
-    if (error.code === '23505') {
-      return { ok: false, error: 'You have already reported this game.' };
-    }
-    return { ok: false, error: error.message };
-  }
-  return { ok: true };
 }
