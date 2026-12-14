@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovaArcade — Live Data & Alerts</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #F0F4FF;
+      --surface: #FFFFFF;
+      --surface-2: #F7F9FF;
+      --border: #DDE5F7;
+      --text: #181C32;
+      --text-muted: #637089;
+      --primary: #4361EE;
+      --accent: #FF6B35;
+      --green: #10B981;
+      --red: #EF4444;
+      --yellow: #F59E0B;
+      --font-display: 'Fredoka', sans-serif;
+      --font-body: 'Nunito', sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      background: #fff;
+      border-bottom: 2px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+    .live-pill {
+      font-family: var(--font-body);
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #DCFCE7;
+      color: #15803D;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #16A34A;
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+    .btn {
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 999px;
+      border: 2px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 800;
+      font-size: 0.88rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 20px 16px 60px;
+    }
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-box {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+    .stat-num { font-family: var(--font-display); font-size: 1.7rem; font-weight: 700; }
+    .stat-label { font-size: 0.8rem; font-weight: 700; color: var(--text-muted); }
+    .tabs { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 16px; }
+    .tab {
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 2px solid var(--border);
+      background: #fff;
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .item-card {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 16px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .item-card.unread { border-left: 6px solid var(--accent); background: #FFFDFB; }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+    .badge-report { background: #FEE2E2; color: #B91C1C; }
+    .badge-new_game { background: #DCFCE7; color: #15803D; }
+    .badge-server_error { background: #FEF3C7; color: #B45309; }
+    .badge-game { background: #E0E7FF; color: #3730A3; }
+    .item-title { font-family: var(--font-display); font-size: 1.08rem; margin-bottom: 3px; }
+    .item-msg { font-size: 0.9rem; color: var(--text-muted); line-height: 1.4; word-break: break-word; }
+    .item-time { font-size: 0.76rem; color: #8A96B0; margin-top: 6px; font-weight: 700; }
+    .empty { text-align: center; padding: 44px 16px; color: var(--text-muted); font-weight: 700; }
+    .error-banner {
+      background: #FEE2E2;
+      color: #991B1B;
+      border: 1px solid #FCA5A5;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>📊 NovaArcade Data & Alerts</span>
+      <span class="live-pill"><span class="live-dot"></span> Direct Live</span>
+    </div>
+    <a href="./index.html" class="btn">← Back to Arcade</a>
+  </header>
+
+  <main class="container">
+    <div class="error-banner" id="errorBanner"></div>
+
+    <div class="stats-row">
+      <div class="stat-box">
+        <div class="stat-num" id="statUnread" style="color:var(--accent);">0</div>
+        <div class="stat-label">Unread Alerts</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="statReports" style="color:var(--red);">0</div>
+        <div class="stat-label">Total Reports</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="statGames" style="color:var(--green);">0</div>
+        <div class="stat-label">Cloud Games</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="statErrors" style="color:var(--yellow);">0</div>
+        <div class="stat-label">Errors Logged</div>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+      <div class="tabs" id="filterTabs" style="margin-bottom:0;">
+        <button class="tab active" data-tab="alerts">🔔 All Alerts</button>
+        <button class="tab" data-tab="unread">🟠 Unread</button>
+        <button class="tab" data-tab="reports">🚨 Reports Table</button>
+        <button class="tab" data-tab="games">🎮 Games Table</button>
+        <button class="tab" data-tab="errors">⚠️ Errors</button>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn" id="refreshBtn">↻ Refresh</button>
+        <button class="btn btn-primary" id="markAllReadBtn">✓ Mark All Read</button>
+      </div>
+    </div>
+
+    <div id="dataList"></div>
+  </main>
+
+  <script>
+    const SUPABASE_URL = 'https://hadwcabmyvtjxmpctpjl.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_CNn6EarWkG8t7F1h3Hk9Tw_MWq1224p';
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let notifications = [];
+    let reports = [];
+    let games = [];
+    let currentTab = 'alerts';
+
+    function showError(msg) {
+      const banner = document.getElementById('errorBanner');
+      banner.textContent = msg;
+      banner.style.display = 'block';
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function renderView() {
+      const listEl = document.getElementById('dataList');
+
+      document.getElementById('statUnread').textContent = notifications.filter(n => !n.is_read).length;
+      document.getElementById('statReports').textContent = reports.length;
+      document.getElementById('statGames').textContent = games.length;
+      document.getElementById('statErrors').textContent = notifications.filter(n => n.event_type === 'server_error').length;
+
+      if (currentTab === 'reports') {
+        if (reports.length === 0) {
+          listEl.innerHTML = '<div class="empty">🎉 No player reports in the database yet!</div>';
+          return;
+        }
+        listEl.innerHTML = reports.map(r => `
+          <div class="item-card">
+            <div>
+              <span class="badge badge-report">🚨 ${escapeHtml(r.status || 'open')}</span>
+              <div class="item-title">${escapeHtml(r.game_title || r.game_id)}</div>
+              <div class="item-msg"><strong>Reason:</strong> ${escapeHtml(r.reason)}${r.details ? ' — ' + escapeHtml(r.details) : ''}</div>
+              <div class="item-time">👤 ${escapeHtml(r.reporter_email || 'guest')} • 🕒 ${new Date(r.created_at).toLocaleString()}</div>
+            </div>
+          </div>
+        `).join('');
+        return;
+      }
+
+      if (currentTab === 'games') {
+        if (games.length === 0) {
+          listEl.innerHTML = '<div class="empty">🎮 No games stored in the Supabase games table yet.</div>';
+          return;
+        }
+        listEl.innerHTML = games.map(g => `
+          <div class="item-card">
+            <div>
+              <span class="badge badge-game">${escapeHtml(g.category || 'Arcade')}</span>
+              <div class="item-title">${escapeHtml(g.emoji || '🎮')} ${escapeHtml(g.title)}</div>
+              <div class="item-msg">${escapeHtml(g.description || '')}</div>
+              <div class="item-time">🔗 ${escapeHtml(g.embed_url || '')} • 🕒 ${g.created_at ? new Date(g.created_at).toLocaleString() : ''}</div>
+            </div>
+          </div>
+        `).join('');
+        return;
+      }
+
+      let filtered = notifications;
+      if (currentTab === 'unread') filtered = notifications.filter(n => !n.is_read);
+      else if (currentTab === 'errors') filtered = notifications.filter(n => n.event_type === 'server_error');
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="empty">🎉 Nothing here right now!</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(n => `
+        <div class="item-card ${n.is_read ? '' : 'unread'}">
+          <div>
+            <span class="badge badge-${escapeHtml(n.event_type)}">${escapeHtml(n.event_type.replace('_', ' '))}</span>
+            <div class="item-title">${escapeHtml(n.title)}</div>
+            <div class="item-msg">${escapeHtml(n.message)}</div>
+            <div class="item-time">🕒 ${new Date(n.created_at).toLocaleString()}</div>
+          </div>
+          ${n.is_read ? '' : `<button class="btn" onclick="markOneRead('${n.id}')">✓ Done</button>`}
+        </div>
+      `).join('');
+    }
+
+    async function loadAllData() {
+      const [notifRes, reportRes, gameRes] = await Promise.all([
+        sb.from('admin_notifications').select('*').order('created_at', { ascending: false }).limit(100),
+        sb.from('reports').select('*').order('created_at', { ascending: false }).limit(100),
+        sb.from('games').select('*').order('created_at', { ascending: false }).limit(100)
+      ]);
+
+      if (notifRes.error) showError('Supabase error: ' + notifRes.error.message);
+
+      notifications = notifRes.data || [];
+      reports = reportRes.data || [];
+      games = gameRes.data || [];
+      renderView();
+    }
+
+    window.markOneRead = async function(id) {
+      await sb.from('admin_notifications').update({ is_read: true }).eq('id', id);
+      const item = notifications.find(n => n.id === id);
+      if (item) item.is_read = true;
+      renderView();
+    };
+
+    document.getElementById('markAllReadBtn').addEventListener('click', async () => {
+      await sb.from('admin_notifications').update({ is_read: true }).eq('is_read', false);
+      notifications.forEach(n => n.is_read = true);
+      renderView();
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', loadAllData);
+
+    document.getElementById('filterTabs').addEventListener('click', (e) => {
+      const tab = e.target.closest('.tab');
+      if (!tab) return;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentTab = tab.dataset.tab;
+      renderView();
+    });
+
+    // Load everything directly on page open with zero login
+    loadAllData();
+
+    // Live realtime updates
+    sb.channel('nova-direct-data')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_notifications' }, (payload) => {
+        notifications.unshift(payload.new);
+        renderView();
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'reports' }, (payload) => {
+        reports.unshift(payload.new);
+        renderView();
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'games' }, (payload) => {
+        games.unshift(payload.new);
+        renderView();
+      })
+      .subscribe();
+  </script>
+</body>
+</html>
