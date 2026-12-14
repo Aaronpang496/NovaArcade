@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NovaArcade — Live Notifications</title>
+  <title>NovaArcade — Admin Notifications</title>
+  <meta http-equiv="refresh" content="0;url=./admin.html" />
+  <script>window.location.replace('./admin.html');</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --bg: #F0F4FF;
@@ -215,106 +216,5 @@
     <div id="notifList"></div>
   </main>
 
-  <script>
-    const SUPABASE_URL = 'https://hadwcabmyvtjxmpctpjl.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_CNn6EarWkG8t7F1h3Hk9Tw_MWq1224p';
-
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    let notifications = [];
-    let currentFilter = 'all';
-
-    function showError(msg) {
-      const banner = document.getElementById('errorBanner');
-      banner.textContent = msg;
-      banner.style.display = 'block';
-    }
-
-    function escapeHtml(str) {
-      return String(str || '').replace(/[&<>"']/g, s => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[s]));
-    }
-
-    function renderNotifications() {
-      const listEl = document.getElementById('notifList');
-      document.getElementById('statUnread').textContent = notifications.filter(n => !n.is_read).length;
-      document.getElementById('statReports').textContent = notifications.filter(n => n.event_type === 'report').length;
-      document.getElementById('statGames').textContent = notifications.filter(n => n.event_type === 'new_game').length;
-      document.getElementById('statErrors').textContent = notifications.filter(n => n.event_type === 'server_error').length;
-
-      let filtered = notifications;
-      if (currentFilter === 'unread') filtered = notifications.filter(n => !n.is_read);
-      else if (currentFilter !== 'all') filtered = notifications.filter(n => n.event_type === currentFilter);
-
-      if (filtered.length === 0) {
-        listEl.innerHTML = '<div class="empty">🎉 No notifications right now!</div>';
-        return;
-      }
-
-      listEl.innerHTML = filtered.map(n => `
-        <div class="notif-item ${n.is_read ? '' : 'unread'}">
-          <div>
-            <span class="badge badge-${escapeHtml(n.event_type)}">${escapeHtml(n.event_type.replace('_', ' '))}</span>
-            <div class="notif-title">${escapeHtml(n.title)}</div>
-            <div class="notif-msg">${escapeHtml(n.message)}</div>
-            <div class="notif-time">🕒 ${new Date(n.created_at).toLocaleString()}</div>
-          </div>
-          ${n.is_read ? '' : `<button class="btn" onclick="markOneRead('${n.id}')">✓ Done</button>`}
-        </div>
-      `).join('');
-    }
-
-    async function loadNotifications() {
-      if (SUPABASE_ANON_KEY === 'PASTE_YOUR_ANON_KEY_HERE') {
-        showError('Paste your Supabase Anon Key on line 183 first!');
-        return;
-      }
-      const { data, error } = await sb
-        .from('admin_notifications')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(100);
-
-      if (error) {
-        showError('Could not load notifications: ' + error.message);
-        return;
-      }
-      notifications = data || [];
-      renderNotifications();
-    }
-
-    window.markOneRead = async function(id) {
-      await sb.from('admin_notifications').update({ is_read: true }).eq('id', id);
-      const item = notifications.find(n => n.id === id);
-      if (item) item.is_read = true;
-      renderNotifications();
-    };
-
-    document.getElementById('markAllReadBtn').addEventListener('click', async () => {
-      await sb.from('admin_notifications').update({ is_read: true }).eq('is_read', false);
-      notifications.forEach(n => n.is_read = true);
-      renderNotifications();
-    });
-
-    document.getElementById('refreshBtn').addEventListener('click', loadNotifications);
-
-    document.getElementById('filterTabs').addEventListener('click', (e) => {
-      const tab = e.target.closest('.tab');
-      if (!tab) return;
-      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      currentFilter = tab.dataset.filter;
-      renderNotifications();
-    });
-
-    // Boot immediately on page load—zero login needed!
-    loadNotifications();
-    sb.channel('nova-live-alerts')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_notifications' }, (payload) => {
-        notifications.unshift(payload.new);
-        renderNotifications();
-      })
-      .subscribe();
-  </script>
 </body>
 </html>
