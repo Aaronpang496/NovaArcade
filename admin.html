@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovaArcade — Admin Notification Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #F0F4FF;
+      --surface: #FFFFFF;
+      --surface-2: #F7F9FF;
+      --border: #DDE5F7;
+      --text: #181C32;
+      --text-muted: #637089;
+      --primary: #4361EE;
+      --accent: #FF6B35;
+      --green: #10B981;
+      --red: #EF4444;
+      --yellow: #F59E0B;
+      --font-display: 'Fredoka', sans-serif;
+      --font-body: 'Nunito', sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      background: #fff;
+      border-bottom: 2px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+    .live-pill {
+      font-family: var(--font-body);
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #DCFCE7;
+      color: #15803D;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #16A34A;
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+    .btn {
+      height: 38px;
+      padding: 0 15px;
+      border-radius: 999px;
+      border: 2px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px 16px 60px;
+    }
+    .card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 4px 14px rgba(24, 28, 50, 0.06);
+    }
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-box {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+    .stat-num {
+      font-family: var(--font-display);
+      font-size: 1.7rem;
+      font-weight: 700;
+    }
+    .stat-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      margin-bottom: 16px;
+    }
+    .tab {
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 2px solid var(--border);
+      background: #fff;
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .notif-item {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 16px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      transition: transform 0.15s ease;
+    }
+    .notif-item.unread {
+      border-left: 6px solid var(--accent);
+      background: #FFFDFB;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+    .badge-report { background: #FEE2E2; color: #B91C1C; }
+    .badge-new_game { background: #DCFCE7; color: #15803D; }
+    .badge-server_error { background: #FEF3C7; color: #B45309; }
+    .notif-title {
+      font-family: var(--font-display);
+      font-size: 1.08rem;
+      margin-bottom: 3px;
+    }
+    .notif-msg {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .notif-time {
+      font-size: 0.76rem;
+      color: #8A96B0;
+      margin-top: 6px;
+      font-weight: 700;
+    }
+    .form-group { margin-bottom: 12px; }
+    .form-label { display: block; font-size: 0.82rem; font-weight: 800; margin-bottom: 4px; }
+    .form-input {
+      width: 100%;
+      padding: 10px 13px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      font-size: 0.92rem;
+      font-family: inherit;
+    }
+    .empty {
+      text-align: center;
+      padding: 44px 16px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>🛡️ NovaArcade Admin</span>
+      <span class="live-pill" id="liveStatus"><span class="live-dot"></span> Live Feed</span>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <a href="./index.html" class="btn">← Back to Arcade</a>
+      <button type="button" class="btn" id="signOutBtn" style="display:none;">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ADMIN LOGIN / SUPABASE SETUP -->
+    <section class="card" id="loginCard">
+      <h2 style="font-family:var(--font-display); margin-bottom:4px;">Admin Sign In</h2>
+      <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:14px;">
+        Sign in with your Supabase admin email & password to view live reports, new games, and server logs.
+      </p>
+      <form id="adminLoginForm">
+        <div class="form-group">
+          <label class="form-label">Supabase Project URL</label>
+          <input type="url" id="sbUrl" class="form-input" placeholder="https://your-project.supabase.co" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Supabase Anon Key</label>
+          <input type="text" id="sbKey" class="form-input" placeholder="eyJhbGciOi..." required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Admin Email</label>
+          <input type="email" id="adminEmail" class="form-input" placeholder="you@example.com" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Admin Password</label>
+          <input type="password" id="adminPassword" class="form-input" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; height:42px;">
+          🔓 Unlock Notification Center
+        </button>
+      </form>
+    </section>
+
+    <!-- DASHBOARD -->
+    <section id="dashboardSection" style="display:none;">
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-num" id="statUnread" style="color:var(--accent);">0</div>
+          <div class="stat-label">Unread Alerts</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statReports" style="color:var(--red);">0</div>
+          <div class="stat-label">Player Reports</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statGames" style="color:var(--green);">0</div>
+          <div class="stat-label">New Games</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statErrors" style="color:var(--yellow);">0</div>
+          <div class="stat-label">Server/Client Errors</div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <div class="tabs" id="filterTabs" style="margin-bottom:0;">
+          <button class="tab active" data-filter="all">All</button>
+          <button class="tab" data-filter="unread">Unread</button>
+          <button class="tab" data-filter="report">🚨 Reports</button>
+          <button class="tab" data-filter="new_game">🎮 New Games</button>
+          <button class="tab" data-filter="server_error">⚠️ Errors</button>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" id="refreshBtn">↻ Refresh</button>
+          <button class="btn btn-primary" id="markAllReadBtn">✓ Mark All Read</button>
+        </div>
+      </div>
+
+      <div id="notifList"></div>
+    </section>
+  </main>
+
+  <script>
+    let sb = null;
+    let notifications = [];
+    let currentFilter = 'all';
+
+    // Pre-fill saved Supabase keys if already stored from index.html
+    document.getElementById('sbUrl').value = localStorage.getItem('novaarcade_sb_url') || '';
+    document.getElementById('sbKey').value = localStorage.getItem('novaarcade_sb_key') || '';
+
+    function formatTime(iso) {
+      return new Date(iso).toLocaleString();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function renderNotifications() {
+      const listEl = document.getElementById('notifList');
+      document.getElementById('statUnread').textContent = notifications.filter(n => !n.is_read).length;
+      document.getElementById('statReports').textContent = notifications.filter(n => n.event_type === 'report').length;
+      document.getElementById('statGames').textContent = notifications.filter(n => n.event_type === 'new_game').length;
+      document.getElementById('statErrors').textContent = notifications.filter(n => n.event_type === 'server_error').length;
+
+      let filtered = notifications;
+      if (currentFilter === 'unread') filtered = notifications.filter(n => !n.is_read);
+      else if (currentFilter !== 'all') filtered = notifications.filter(n => n.event_type === currentFilter);
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="empty">🎉 No notifications in this filter right now.</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(n => `
+        <div class="notif-item ${n.is_read ? '' : 'unread'}">
+          <div>
+            <span class="badge badge-${escapeHtml(n.event_type)}">${escapeHtml(n.event_type.replace('_', ' '))}</span>
+            <div class="notif-title">${escapeHtml(n.title)}</div>
+            <div class="notif-msg">${escapeHtml(n.message)}</div>
+            <div class="notif-time">🕒 ${formatTime(n.created_at)}</div>
+          </div>
+          ${n.is_read ? '' : `<button class="btn" onclick="markOneRead('${n.id}')">✓ Done</button>`}
+        </div>
+      `).join('');
+    }
+
+    async function loadNotifications() {
+      const { data, error } = await sb
+        .from('admin_notifications')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (!error && data) {
+        notifications = data;
+        renderNotifications();
+      }
+    }
+
+    window.markOneRead = async function(id) {
+      await sb.from('admin_notifications').update({ is_read: true }).eq('id', id);
+      const item = notifications.find(n => n.id === id);
+      if (item) item.is_read = true;
+      renderNotifications();
+    };
+
+    document.getElementById('markAllReadBtn').addEventListener('click', async () => {
+      await sb.from('admin_notifications').update({ is_read: true }).eq('is_read', false);
+      notifications.forEach(n => n.is_read = true);
+      renderNotifications();
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', loadNotifications);
+
+    document.getElementById('filterTabs').addEventListener('click', (e) => {
+      const tab = e.target.closest('.tab');
+      if (!tab) return;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentFilter = tab.dataset.filter;
+      renderNotifications();
+    });
+
+    function startRealtime() {
+      sb.channel('nova-admin-feed')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_notifications' }, (payload) => {
+          notifications.unshift(payload.new);
+          renderNotifications();
+        })
+        .subscribe();
+    }
+
+    document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const url = document.getElementById('sbUrl').value.trim();
+      const key = document.getElementById('sbKey').value.trim();
+      const email = document.getElementById('adminEmail').value.trim();
+      const password = document.getElementById('adminPassword').value;
+
+      localStorage.setItem('novaarcade_sb_url', url);
+      localStorage.setItem('novaarcade_sb_key', key);
+
+      sb = window.supabase.createClient(url, key);
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        alert('Sign-in failed: ' + error.message);
+        return;
+      }
+
+      document.getElementById('loginCard').style.display = 'none';
+      document.getElementById('dashboardSection').style.display = 'block';
+      document.getElementById('signOutBtn').style.display = 'inline-flex';
+      await loadNotifications();
+      startRealtime();
+    });
+
+    document.getElementById('signOutBtn').addEventListener('click', async () => {
+      if (sb) await sb.auth.signOut();
+      location.reload();
+    });
+  </script>
+</body>
+</html>
