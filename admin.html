@@ -211,6 +211,17 @@
       color: var(--text-muted);
       font-weight: 700;
     }
+    .error-banner {
+      display: none;
+      background: #FEE2E2;
+      color: #991B1B;
+      border: 1px solid #FCA5A5;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
   </style>
 </head>
 <body>
@@ -226,21 +237,14 @@
   </header>
 
   <main class="container">
-    <!-- ADMIN LOGIN / SUPABASE SETUP -->
+    <div class="error-banner" id="errorBanner" role="alert"></div>
+
     <section class="card" id="loginCard">
       <h2 style="font-family:var(--font-display); margin-bottom:4px;">Admin Sign In</h2>
       <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:14px;">
-        Sign in with your Supabase admin email & password to view live reports, new games, and server logs.
+        Sign in with your admin account to view live reports, new games, and server logs. This browser will remember your session until it expires or you sign out.
       </p>
       <form id="adminLoginForm">
-        <div class="form-group">
-          <label class="form-label">Supabase Project URL</label>
-          <input type="url" id="sbUrl" class="form-input" placeholder="https://your-project.supabase.co" required />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Supabase Anon Key</label>
-          <input type="text" id="sbKey" class="form-input" placeholder="eyJhbGciOi..." required />
-        </div>
         <div class="form-group">
           <label class="form-label">Admin Email</label>
           <input type="email" id="adminEmail" class="form-input" placeholder="you@example.com" required />
@@ -250,7 +254,7 @@
           <input type="password" id="adminPassword" class="form-input" placeholder="••••••••" required />
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; height:42px;">
-          🔓 Unlock Notification Center
+          🔓 Sign In
         </button>
       </form>
     </section>
@@ -294,14 +298,32 @@
     </section>
   </main>
 
-  <script>
-    let sb = null;
+  <script type="module">
+    import { APP_CONFIG } from './config.js';
+
+    const sb = window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY);
     let notifications = [];
     let currentFilter = 'all';
+    let realtimeChannel = null;
 
-    // Pre-fill saved Supabase keys if already stored from index.html
-    document.getElementById('sbUrl').value = localStorage.getItem('novaarcade_sb_url') || '';
-    document.getElementById('sbKey').value = localStorage.getItem('novaarcade_sb_key') || '';
+    function showError(message) {
+      const errorBanner = document.getElementById('errorBanner');
+      errorBanner.textContent = message;
+      errorBanner.style.display = 'block';
+    }
+
+    function clearError() {
+      const errorBanner = document.getElementById('errorBanner');
+      errorBanner.textContent = '';
+      errorBanner.style.display = 'none';
+    }
+
+    function showDashboard() {
+      clearError();
+      document.getElementById('loginCard').style.display = 'none';
+      document.getElementById('dashboardSection').style.display = 'block';
+      document.getElementById('signOutBtn').style.display = 'inline-flex';
+    }
 
     function formatTime(iso) {
       return new Date(iso).toLocaleString();
@@ -343,28 +365,50 @@
     }
 
     async function loadNotifications() {
-      const { data, error } = await sb
-        .from('admin_notifications')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(100);
-      if (!error && data) {
-        notifications = data;
+      try {
+        const { data, error } = await sb
+          .from('admin_notifications')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (error) {
+          showError(`Could not load notifications: ${error.message}`);
+          return;
+        }
+        notifications = data || [];
         renderNotifications();
+      } catch (error) {
+        showError(`Could not load notifications: ${error.message || 'Unable to reach the database.'}`);
       }
     }
 
     window.markOneRead = async function(id) {
-      await sb.from('admin_notifications').update({ is_read: true }).eq('id', id);
-      const item = notifications.find(n => n.id === id);
-      if (item) item.is_read = true;
-      renderNotifications();
+      try {
+        const { error } = await sb.from('admin_notifications').update({ is_read: true }).eq('id', id);
+        if (error) {
+          showError(`Could not mark notification as read: ${error.message}`);
+          return;
+        }
+        const item = notifications.find(n => n.id === id);
+        if (item) item.is_read = true;
+        renderNotifications();
+      } catch (error) {
+        showError(`Could not mark notification as read: ${error.message || 'Unable to reach the database.'}`);
+      }
     };
 
     document.getElementById('markAllReadBtn').addEventListener('click', async () => {
-      await sb.from('admin_notifications').update({ is_read: true }).eq('is_read', false);
-      notifications.forEach(n => n.is_read = true);
-      renderNotifications();
+      try {
+        const { error } = await sb.from('admin_notifications').update({ is_read: true }).eq('is_read', false);
+        if (error) {
+          showError(`Could not mark notifications as read: ${error.message}`);
+          return;
+        }
+        notifications.forEach(n => n.is_read = true);
+        renderNotifications();
+      } catch (error) {
+        showError(`Could not mark notifications as read: ${error.message || 'Unable to reach the database.'}`);
+      }
     });
 
     document.getElementById('refreshBtn').addEventListener('click', loadNotifications);
@@ -379,7 +423,8 @@
     });
 
     function startRealtime() {
-      sb.channel('nova-admin-feed')
+      if (realtimeChannel) return;
+      realtimeChannel = sb.channel('nova-admin-feed')
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_notifications' }, (payload) => {
           notifications.unshift(payload.new);
           renderNotifications();
@@ -389,32 +434,63 @@
 
     document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const url = document.getElementById('sbUrl').value.trim();
-      const key = document.getElementById('sbKey').value.trim();
       const email = document.getElementById('adminEmail').value.trim();
       const password = document.getElementById('adminPassword').value;
 
-      localStorage.setItem('novaarcade_sb_url', url);
-      localStorage.setItem('novaarcade_sb_key', key);
+      try {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) {
+          showError(`Sign-in failed: ${error.message}`);
+          return;
+        }
 
-      sb = window.supabase.createClient(url, key);
-      const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) {
-        alert('Sign-in failed: ' + error.message);
-        return;
+        document.getElementById('adminPassword').value = '';
+        showDashboard();
+        await loadNotifications();
+        startRealtime();
+      } catch (error) {
+        showError(`Sign-in failed: ${error.message || 'Unable to reach the authentication service.'}`);
       }
-
-      document.getElementById('loginCard').style.display = 'none';
-      document.getElementById('dashboardSection').style.display = 'block';
-      document.getElementById('signOutBtn').style.display = 'inline-flex';
-      await loadNotifications();
-      startRealtime();
     });
 
     document.getElementById('signOutBtn').addEventListener('click', async () => {
-      if (sb) await sb.auth.signOut();
-      location.reload();
+      try {
+        const { error } = await sb.auth.signOut();
+        if (error) {
+          showError(`Sign-out failed: ${error.message}`);
+          return;
+        }
+        if (realtimeChannel) {
+          await sb.removeChannel(realtimeChannel);
+          realtimeChannel = null;
+        }
+        notifications = [];
+        document.getElementById('dashboardSection').style.display = 'none';
+        document.getElementById('signOutBtn').style.display = 'none';
+        document.getElementById('loginCard').style.display = 'block';
+      } catch (error) {
+        showError(`Sign-out failed: ${error.message || 'Unable to reach the authentication service.'}`);
+      }
     });
+
+    async function restoreSession() {
+      try {
+        const { data, error } = await sb.auth.getSession();
+        if (error) {
+          showError(`Could not restore your sign-in session: ${error.message}`);
+          return;
+        }
+        if (!data.session) return;
+
+        showDashboard();
+        await loadNotifications();
+        startRealtime();
+      } catch (error) {
+        showError(`Could not restore your sign-in session: ${error.message || 'Unable to reach the authentication service.'}`);
+      }
+    }
+
+    restoreSession();
   </script>
 </body>
 </html>
