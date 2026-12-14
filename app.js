@@ -1,910 +1,1076 @@
-import { APP_CONFIG } from './config.js';
-import { DEFAULT_GAMES } from './catalog-data.js';
+// ./js/app.js
+// Main ES Module entry point for NovaArcade
+
 import {
-  sanitizeCategory,
-  validateAndNormalizeGameUrl
-} from './security.js';
-import { modalManager } from './accessibility.js';
-import {
-  sb,
-  getCurrentUser,
-  signInWithGitHub,
-  signInWithEmail,
-  signUpWithEmail,
-  signOutUser,
-  fetchCommunityGames,
-  submitCommunityGame,
-  fetchAllGameStats,
-  toggleGameLikeInDb,
-  upsertGameRatingInDb,
-  reportGameInDb
-} from './supabase-service.js';
+  logAdminNotification,
+  submitPlayerReport,
+  attachGlobalErrorReporter
+} from './notifications.js';
 
-let cloudGames = [];
-let localDraftGames = [];
-let statsByGame = {};
-let userLikes = {};
-let userRatings = {};
-let recentIds = [];
-let playerXp = 0;
-let xpClaims = { date: '', played: {}, rated: {}, liked: {} };
+const STORAGE_KEYS = {
+  CUSTOM_GAMES: 'novaarcade_custom_games_v1',
+  FAVORITES:    'novaarcade_favorites_v1',
+  RECENT:       'novaarcade_recent_v1',
+  USER:         'novaarcade_user_v1',
+  SB_URL:       'novaarcade_sb_url',
+  SB_KEY:       'novaarcade_sb_key'
+};
 
-let activeCategory = 'All Games';
-let sortMode = 'default';
-let searchQuery = '';
-let currentGame = null;
-let isTheaterMode = false;
-let currentUser = null;
-let pendingPostAuthAction = null;
-let isLoadingCloud = true;
-let cloudLoadError = null;
+const BUILTIN_GAMES_HTML = {
+  neonOrbit: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>body{margin:0;background:#090d1f;overflow:hidden;font-family:sans-serif;touch-action:manipulation;user-select:none}canvas{display:block}</style></head><body><canvas id="c"></canvas><script>
+    const c=document.getElementById('c'),x=c.getContext('2d');
+    let W,H,R1,R2,ang=0,ring=0,score=0,best=0,over=false,obs=[],t=0;
+    function resize(){W=c.width=innerWidth;H=c.height=innerHeight;const m=Math.min(W,H);R1=m*0.22;R2=m*0.35;}
+    resize();addEventListener('resize',resize);
+    function reset(){score=0;obs=[];over=false;ring=0;t=0;}
+    function tap(){if(over)reset();else ring=1-ring;}
+    addEventListener('pointerdown',tap);addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp')tap();});
+    function loop(){
+      requestAnimationFrame(loop);t++;
+      x.fillStyle='rgba(9,13,31,0.32)';x.fillRect(0,0,W,H);
+      const cx=W/2,cy=H/2;
+      [R1,R2].forEach((r,i)=>{x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.strokeStyle=i===ring?'#38bdf8':'rgba(255,255,255,0.16)';x.lineWidth=4;x.stroke();});
+      if(!over){
+        ang+=0.038+Math.min(score*0.0006,0.03);
+        if(t%52===0)obs.push({a:ang+Math.PI+(Math.random()-0.5),r:Math.random()<0.5?0:1,passed:false});
+      }
+      const pr=ring===0?R1:R2,px=cx+Math.cos(ang)*pr,py=cy+Math.sin(ang)*pr;
+      obs.forEach(o=>{
+        if(!over)o.a-=0.022;
+        const or=o.r===0?R1:R2,ox=cx+Math.cos(o.a)*or,oy=cy+Math.sin(o.a)*or;
+        x.beginPath();x.arc(ox,oy,11,0,Math.PI*2);x.fillStyle='#ff4d6d';x.fill();
+        if(!over&&Math.hypot(px-ox,py-oy)<20){over=true;best=Math.max(best,score);}
+        if(!over&&!o.passed&&Math.abs(((ang-o.a)%(Math.PI*2)))<0.08){o.passed=true;score++;}
+      });
+      obs=obs.filter(o=>o.a>ang-Math.PI*3);
+      x.beginPath();x.arc(px,py,12,0,Math.PI*2);x.fillStyle='#ffd166';x.shadowColor='#ffd166';x.shadowBlur=16;x.fill();x.shadowBlur=0;
+      x.fillStyle='#fff';x.font='bold 28px sans-serif';x.textAlign='center';x.fillText(score,cx,54);
+      x.font='14px sans-serif';x.fillStyle='#94a3b8';x.fillText('TAP OR SPACE TO SWITCH ORBIT',cx,H-24);
+      if(over){x.fillStyle='rgba(9,13,31,0.78)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.font='bold 34px sans-serif';x.fillText('GAME OVER',cx,cy-16);x.font='20px sans-serif';x.fillStyle='#ffd166';x.fillText('Score: '+score+'  •  Best: '+best,cx,cy+22);x.fillStyle='#38bdf8';x.font='bold 16px sans-serif';x.fillText('Tap to Play Again',cx,cy+60);}
+    }loop();
+  <\/script></body></html>`,
 
-function generateAutoThumbnailDataUrl(titleText, categoryText) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 400;
-  canvas.height = 400;
-  const ctx = canvas.getContext('2d');
-  const palettes = [
-    ['#0ea5e9', '#6366f1'],
-    ['#ec4899', '#8b5cf6'],
-    ['#10b981', '#0284c7'],
-    ['#f59e0b', '#ef4444'],
-    ['#6366f1', '#a855f7']
-  ];
-  const pair = palettes[Math.floor(Math.random() * palettes.length)];
-  const grad = ctx.createLinearGradient(0, 0, 400, 400);
-  grad.addColorStop(0, pair[0]);
-  grad.addColorStop(1, pair[1]);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 400, 400);
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 18;
-  ctx.beginPath();
-  ctx.arc(320, 90, 110, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(15,23,42,0.35)';
-  ctx.beginPath();
-  ctx.roundRect(28, 28, 170, 38, 12);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 18px system-ui, sans-serif';
-  ctx.fillText((categoryText || 'ARCADE').toUpperCase(), 44, 53);
-  ctx.font = '900 42px system-ui, sans-serif';
-  const label = (titleText || 'NOVA GAME').slice(0, 18);
-  ctx.fillText(label, 30, 320);
-  return canvas.toDataURL('image/png');
+  brickSmash: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>body{margin:0;background:#121528;overflow:hidden;font-family:sans-serif;touch-action:none;user-select:none}canvas{display:block}</style></head><body><canvas id="c"></canvas><script>
+    const c=document.getElementById('c'),x=c.getContext('2d');
+    let W,H,px,pw=110,bx,by,vx,vy,score=0,bricks=[],over=false;
+    const colors=['#ff595e','#ffca3a','#8ac926','#1982c4','#6a4c93'];
+    function init(){
+      W=c.width=innerWidth;H=c.height=innerHeight;pw=Math.min(130,W*0.26);px=W/2-pw/2;
+      bx=W/2;by=H-90;vx=4.2*(Math.random()<0.5?1:-1);vy=-4.8;score=0;over=false;bricks=[];
+      const cols=Math.max(5,Math.floor(W/72)),rows=5,bw=(W-40)/cols;
+      for(let r=0;r<rows;r++)for(let col=0;col<cols;col++)bricks.push({x:20+col*bw+3,y:70+r*28,w:bw-6,h:22,c:colors[r%colors.length],alive:true});
+    }
+    init();addEventListener('resize',init);
+    addEventListener('pointermove',e=>{px=Math.max(8,Math.min(W-pw-8,e.clientX-pw/2));});
+    addEventListener('pointerdown',()=>{if(over)init();});
+    function loop(){
+      requestAnimationFrame(loop);x.fillStyle='#121528';x.fillRect(0,0,W,H);
+      if(!over){
+        bx+=vx;by+=vy;
+        if(bx<10||bx>W-10)vx*=-1;
+        if(by<10)vy*=-1;
+        if(by>H-46&&by<H-30&&bx>px&&bx<px+pw){vy=-Math.abs(vy)*1.02;vx+=((bx-(px+pw/2))/(pw/2))*2.2;}
+        if(by>H+20)over=true;
+        bricks.forEach(b=>{
+          if(b.alive&&bx>b.x&&bx<b.x+b.w&&by>b.y&&by<b.y+b.h){b.alive=false;vy*=-1;score+=10;}
+        });
+        if(bricks.every(b=>!b.alive))init();
+      }
+      bricks.forEach(b=>{if(b.alive){x.fillStyle=b.c;x.beginPath();x.roundRect(b.x,b.y,b.w,b.h,6);x.fill();}});
+      x.fillStyle='#38bdf8';x.beginPath();x.roundRect(px,H-42,pw,14,7);x.fill();
+      x.fillStyle='#fff';x.beginPath();x.arc(bx,by,9,0,Math.PI*2);x.fill();
+      x.font='bold 22px sans-serif';x.textAlign='left';x.fillText('SCORE: '+score,20,38);
+      if(over){x.fillStyle='rgba(18,21,40,0.82)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='#fff';x.font='bold 34px sans-serif';x.fillText('BALL LOST!',W/2,H/2-10);x.fillStyle='#ffca3a';x.font='20px sans-serif';x.fillText('Score: '+score+' — Tap to Restart',W/2,H/2+28);}
+    }loop();
+  <\/script></body></html>`,
+
+  skyFlap: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>body{margin:0;background:linear-gradient(#38bdf8,#bae6fd);overflow:hidden;font-family:sans-serif;touch-action:manipulation;user-select:none}canvas{display:block}</style></head><body><canvas id="c"></canvas><script>
+    const c=document.getElementById('c'),x=c.getContext('2d');
+    let W,H,by,vy,pipes=[],score=0,over=false,t=0;
+    function reset(){W=c.width=innerWidth;H=c.height=innerHeight;by=H/2;vy=0;pipes=[];score=0;over=false;t=0;}
+    reset();addEventListener('resize',reset);
+    function flap(){if(over)reset();else vy=-7.6;}
+    addEventListener('pointerdown',flap);addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp')flap();});
+    function loop(){
+      requestAnimationFrame(loop);x.clearRect(0,0,W,H);
+      if(!over){
+        t++;vy+=0.42;by+=vy;
+        if(t%95===0){const gap=155,top=60+Math.random()*(H-gap-140);pipes.push({x:W+40,top,gap,passed:false});}
+        if(by<0||by>H-24)over=true;
+      }
+      const bx=Math.min(140,W*0.25);
+      pipes.forEach(p=>{
+        if(!over)p.x-=3.6;
+        x.fillStyle='#10b981';x.fillRect(p.x,0,58,p.top);x.fillRect(p.x,p.top+p.gap,58,H);
+        x.fillStyle='#059669';x.fillRect(p.x-4,p.top-18,66,18);x.fillRect(p.x-4,p.top+p.gap,66,18);
+        if(!over&&bx+16>p.x&&bx-16<p.x+58&&(by-16<p.top||by+16>p.top+p.gap))over=true;
+        if(!over&&!p.passed&&p.x+58<bx){p.passed=true;score++;}
+      });
+      pipes=pipes.filter(p=>p.x>-80);
+      x.fillStyle='#fbbf24';x.beginPath();x.arc(bx,by,18,0,Math.PI*2);x.fill();
+      x.fillStyle='#fff';x.beginPath();x.arc(bx+7,by-5,5,0,Math.PI*2);x.fill();
+      x.fillStyle='#111';x.beginPath();x.arc(bx+9,by-5,2.5,0,Math.PI*2);x.fill();
+      x.fillStyle='#f97316';x.beginPath();x.moveTo(bx+16,by);x.lineTo(bx+26,by+4);x.lineTo(bx+16,by+8);x.fill();
+      x.fillStyle='#fff';x.font='bold 42px sans-serif';x.textAlign='center';x.strokeStyle='rgba(0,0,0,0.25)';x.lineWidth=5;x.strokeText(score,W/2,64);x.fillText(score,W/2,64);
+      if(over){x.fillStyle='rgba(15,23,42,0.7)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.font='bold 34px sans-serif';x.fillText('CRASHED!',W/2,H/2-12);x.fillStyle='#fde047';x.font='20px sans-serif';x.fillText('Score: '+score+' — Tap to Fly Again',W/2,H/2+26);}
+    }loop();
+  <\/script></body></html>`,
+
+  turboDrift: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>body{margin:0;background:#1e293b;overflow:hidden;font-family:sans-serif;touch-action:manipulation;user-select:none}canvas{display:block}</style></head><body><canvas id="c"></canvas><script>
+    const c=document.getElementById('c'),x=c.getContext('2d');
+    let W,H,lane=1,cars=[],score=0,over=false,t=0;
+    function reset(){W=c.width=innerWidth;H=c.height=innerHeight;lane=1;cars=[];score=0;over=false;t=0;}
+    reset();addEventListener('resize',reset);
+    addEventListener('pointerdown',e=>{if(over)return reset();if(e.clientX<W/2)lane=Math.max(0,lane-1);else lane=Math.min(2,lane+1);});
+    addEventListener('keydown',e=>{if(over&&(e.code==='Space'||e.code==='Enter'))return reset();if(e.code==='ArrowLeft'||e.code==='KeyA')lane=Math.max(0,lane-1);if(e.code==='ArrowRight'||e.code==='KeyD')lane=Math.min(2,lane+1);});
+    function loop(){
+      requestAnimationFrame(loop);x.fillStyle='#0f172a';x.fillRect(0,0,W,H);
+      const rw=Math.min(360,W*0.86),rx=(W-rw)/2,lw=rw/3;
+      x.fillStyle='#334155';x.fillRect(rx,0,rw,H);
+      x.strokeStyle='rgba(255,255,255,0.35)';x.setLineDash([24,24]);x.lineDashOffset=-t*9;x.lineWidth=4;
+      [1,2].forEach(i=>{x.beginPath();x.moveTo(rx+lw*i,0);x.lineTo(rx+lw*i,H);x.stroke();});x.setLineDash([]);
+      if(!over){
+        t++;score++;
+        if(t%44===0)cars.push({l:Math.floor(Math.random()*3),y:-90,c:['#ef4444','#f59e0b','#a855f7'][Math.floor(Math.random()*3)]});
+      }
+      const px=rx+lane*lw+lw/2-22,py=H-120;
+      cars.forEach(car=>{
+        if(!over)car.y+=7+Math.min(score*0.003,6);
+        const cx=rx+car.l*lw+lw/2-22;
+        x.fillStyle=car.c;x.beginPath();x.roundRect(cx,car.y,44,76,10);x.fill();
+        x.fillStyle='#0f172a';x.fillRect(cx+6,car.y+14,32,16);
+        if(!over&&car.l===lane&&Math.abs(car.y-py)<68)over=true;
+      });
+      cars=cars.filter(car=>car.y<H+100);
+      x.fillStyle='#38bdf8';x.beginPath();x.roundRect(px,py,44,76,10);x.fill();
+      x.fillStyle='#e0f2fe';x.fillRect(px+6,py+12,32,18);
+      x.fillStyle='#fff';x.font='bold 22px sans-serif';x.textAlign='center';x.fillText('DIST: '+Math.floor(score/5)+'m',W/2,38);
+      x.font='13px sans-serif';x.fillStyle='#94a3b8';x.fillText('TAP LEFT / RIGHT SIDE TO STEER',W/2,H-18);
+      if(over){x.fillStyle='rgba(15,23,42,0.82)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.font='bold 34px sans-serif';x.fillText('WRECKED!',W/2,H/2-12);x.fillStyle='#38bdf8';x.font='20px sans-serif';x.fillText('Distance: '+Math.floor(score/5)+'m — Tap to Race Again',W/2,H/2+26);}
+    }loop();
+  <\/script></body></html>`,
+
+  colorMatch2048: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>body{margin:0;background:#faf8ef;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;touch-action:none;user-select:none}h2{margin:0 0 10px;color:#776e65}#grid{display:grid;grid-template-columns:repeat(4,72px);gap:10px;background:#bbada0;padding:10px;border-radius:12px}.cell{width:72px;height:72px;border-radius:8px;display:grid;place-items:center;font-weight:800;font-size:24px;color:#776e65;background:#cdc1b4}button{margin-top:14px;padding:10px 20px;border:none;border-radius:99px;background:#8f7a66;color:#fff;font-weight:700;cursor:pointer}</style></head><body><h2>2048 POCKET • Score: <span id="sc">0</span></h2><div id="grid"></div><button onclick="init()">New Game</button><script>
+    let b,sc=0,sx,sy;
+    const pal={0:'#cdc1b4',2:'#eee4da',4:'#ede0c8',8:'#f2b179',16:'#f59563',32:'#f67c5f',64:'#f65e3b',128:'#edcf72',256:'#edcc61',512:'#edc850',1024:'#edc53f',2048:'#edc22e'};
+    function add(){const e=[];b.forEach((v,i)=>{if(!v)e.push(i);});if(e.length)b[e[Math.floor(Math.random()*e.length)]]=Math.random()<0.9?2:4;}
+    function draw(){const g=document.getElementById('grid');g.innerHTML='';b.forEach(v=>{const d=document.createElement('div');d.className='cell';d.textContent=v||'';d.style.background=pal[v]||'#3c3a32';d.style.color=v>4?'#f9f6f2':'#776e65';g.appendChild(d);});document.getElementById('sc').textContent=sc;}
+    function slide(r){let a=r.filter(Boolean);for(let i=0;i<a.length-1;i++)if(a[i]===a[i+1]){a[i]*=2;sc+=a[i];a.splice(i+1,1);}while(a.length<4)a.push(0);return a;}
+    function move(dir){
+      const prev=b.join(',');
+      for(let i=0;i<4;i++){
+        let r=[0,1,2,3].map(j=>dir<2?b[i*4+j]:b[j*4+i]);
+        if(dir===1||dir===3)r.reverse();
+        r=slide(r);
+        if(dir===1||dir===3)r.reverse();
+        [0,1,2,3].forEach(j=>{if(dir<2)b[i*4+j]=r[j];else b[j*4+i]=r[j];});
+      }
+      if(b.join(',')!==prev){add();draw();}
+    }
+    function init(){b=Array(16).fill(0);sc=0;add();add();draw();}
+    addEventListener('keydown',e=>{if(e.key==='ArrowLeft')move(0);if(e.key==='ArrowRight')move(1);if(e.key==='ArrowUp')move(2);if(e.key==='ArrowDown')move(3);});
+    addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;});
+    addEventListener('pointerup',e=>{const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))>24){if(Math.abs(dx)>Math.abs(dy))move(dx>0?1:0);else move(dy>0?3:2);}});
+    init();
+  <\/script></body></html>`,
+
+  snakePulse: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>body{margin:0;background:#0b132b;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;color:#fff;font-family:sans-serif;touch-action:none;user-select:none}canvas{background:#1c2541;border-radius:16px;border:3px solid #3a506b}</style></head><body><div style="margin-bottom:10px;font-weight:800;font-size:20px">SNAKE PULSE • <span id="s">0</span></div><canvas id="c" width="340" height="340"></canvas><div style="margin-top:10px;font-size:13px;color:#94a3b8">Swipe or Arrow Keys to Turn</div><script>
+    const c=document.getElementById('c'),x=c.getContext('2d'),N=17,S=20;
+    let sn,dir,food,sc,sx,sy;
+    function init(){sn=[{x:8,y:8},{x:7,y:8}];dir={x:1,y:0};food={x:12,y:8};sc=0;document.getElementById('s').textContent=0;}
+    init();
+    function setDir(nx,ny){if(nx!==-dir.x||ny!==-dir.y)dir={x:nx,y:ny};}
+    addEventListener('keydown',e=>{if(e.key==='ArrowUp')setDir(0,-1);if(e.key==='ArrowDown')setDir(0,1);if(e.key==='ArrowLeft')setDir(-1,0);if(e.key==='ArrowRight')setDir(1,0);});
+    addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;});
+    addEventListener('pointerup',e=>{const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))>20){if(Math.abs(dx)>Math.abs(dy))setDir(dx>0?1:-1,0);else setDir(0,dy>0?1:-1);}});
+    setInterval(()=>{
+      const h={x:(sn[0].x+dir.x+N)%N,y:(sn[0].y+dir.y+N)%N};
+      if(sn.some(p=>p.x===h.x&&p.y===h.y))return init();
+      sn.unshift(h);
+      if(h.x===food.x&&h.y===food.y){sc+=10;document.getElementById('s').textContent=sc;food={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)};}
+      else sn.pop();
+      x.clearRect(0,0,340,340);
+      x.fillStyle='#ff4d6d';x.beginPath();x.arc(food.x*S+S/2,food.y*S+S/2,8,0,Math.PI*2);x.fill();
+      sn.forEach((p,i)=>{x.fillStyle=i===0?'#6fffe9':'#5bc0be';x.beginPath();x.roundRect(p.x*S+1,p.y*S+1,S-2,S-2,6);x.fill();});
+    },115);
+  <\/script></body></html>`,
+
+  pongDuel: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>body{margin:0;background:#111827;overflow:hidden;font-family:sans-serif;touch-action:none;user-select:none}canvas{display:block}</style></head><body><canvas id="c"></canvas><script>
+    const c=document.getElementById('c'),x=c.getContext('2d');
+    let W,H,p1,p2,bx,by,vx,vy,s1=0,s2=0;
+    function reset(){W=c.width=innerWidth;H=c.height=innerHeight;p1=W/2-55;p2=W/2-55;bx=W/2;by=H/2;vx=4*(Math.random()<0.5?1:-1);vy=5;}
+    reset();addEventListener('resize',reset);
+    addEventListener('pointermove',e=>{if(e.clientY>H/2)p1=Math.max(10,Math.min(W-120,e.clientX-55));else p2=Math.max(10,Math.min(W-120,e.clientX-55));});
+    function loop(){
+      requestAnimationFrame(loop);x.fillStyle='#111827';x.fillRect(0,0,W,H);
+      x.strokeStyle='rgba(255,255,255,0.15)';x.setLineDash([12,12]);x.beginPath();x.moveTo(0,H/2);x.lineTo(W,H/2);x.stroke();x.setLineDash([]);
+      bx+=vx;by+=vy;
+      if(bx<10||bx>W-10)vx*=-1;
+      p2+=((bx-55)-p2)*0.07;p2=Math.max(10,Math.min(W-120,p2));
+      if(by>H-42&&by<H-26&&bx>p1&&bx<p1+110){vy=-Math.abs(vy)*1.03;vx+=((bx-(p1+55))/55)*2;}
+      if(by<42&&by>26&&bx>p2&&bx<p2+110){vy=Math.abs(vy)*1.03;}
+      if(by<0){s1++;bx=W/2;by=H/2;vy=5;}
+      if(by>H){s2++;bx=W/2;by=H/2;vy=-5;}
+      x.fillStyle='#f43f5e';x.beginPath();x.roundRect(p2,26,110,14,7);x.fill();
+      x.fillStyle='#38bdf8';x.beginPath();x.roundRect(p1,H-40,110,14,7);x.fill();
+      x.fillStyle='#fff';x.beginPath();x.arc(bx,by,10,0,Math.PI*2);x.fill();
+      x.font='bold 26px sans-serif';x.fillStyle='rgba(255,255,255,0.4)';x.fillText(s2,24,H/2-18);x.fillText(s1,24,H/2+38);
+    }loop();
+  <\/script></body></html>`,
+
+  penaltyKick: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>body{margin:0;background:#15803d;overflow:hidden;font-family:sans-serif;touch-action:manipulation;user-select:none}canvas{display:block}</style></head><body><canvas id="c"></canvas><script>
+    const c=document.getElementById('c'),x=c.getContext('2d');
+    let W,H,bx,by,tx,ty,kicking=false,gkX,gkDir=1,goals=0,shots=0,msg='TAP GOAL TO SHOOT!';
+    function init(){W=c.width=innerWidth;H=c.height=innerHeight;bx=W/2;by=H-90;gkX=W/2;kicking=false;}
+    init();addEventListener('resize',init);
+    addEventListener('pointerdown',e=>{if(kicking)return;tx=e.clientX;ty=Math.min(e.clientY,210);kicking=true;shots++;});
+    function loop(){
+      requestAnimationFrame(loop);x.fillStyle='#16a34a';x.fillRect(0,0,W,H);
+      const gw=Math.min(340,W*0.8),gx=(W-gw)/2;
+      x.strokeStyle='#fff';x.lineWidth=6;x.strokeRect(gx,70,gw,130);
+      gkX+=gkDir*(3.4+goals*0.25);if(gkX<gx+35||gkX>gx+gw-35)gkDir*=-1;
+      x.fillStyle='#facc15';x.beginPath();x.roundRect(gkX-28,135,56,62,10);x.fill();
+      if(kicking){
+        bx+=(tx-bx)*0.14;by+=(ty-by)*0.14;
+        if(Math.hypot(tx-bx,ty-by)<12){
+          kicking=false;
+          if(bx>gx&&bx<gx+gw&&by>70&&by<200&&Math.abs(bx-gkX)>36){goals++;msg='⚽ GOOOAL!!';}
+          else msg='🧤 SAVED / MISSED!';
+          setTimeout(()=>{bx=W/2;by=H-90;},550);
+        }
+      }
+      x.fillStyle='#fff';x.beginPath();x.arc(bx,by,18,0,Math.PI*2);x.fill();
+      x.fillStyle='#111';x.beginPath();x.arc(bx,by,7,0,Math.PI*2);x.fill();
+      x.fillStyle='#fff';x.font='bold 24px sans-serif';x.textAlign='center';x.fillText('GOALS: '+goals+' / '+shots,W/2,42);
+      x.font='bold 18px sans-serif';x.fillStyle='#fef08a';x.fillText(msg,W/2,H-26);
+    }loop();
+  <\/script></body></html>`
+};
+
+const DEFAULT_GAMES = [
+  {
+    id: 'neon-orbit-dash',
+    title: 'Neon Orbit Dash',
+    category: 'Arcade',
+    emoji: '🚀',
+    gradient: 'linear-gradient(135deg, #3B82F6 0%, #8B5CF6 100%)',
+    badge: 'HOT',
+    size: 'tile-lg',
+    rating: 4.9,
+    plays: 14820,
+    mobileReady: true,
+    controls: 'Tap screen or press Spacebar to switch orbital rings',
+    desc: 'Jump between glowing orbital rings at high speed and dodge crimson energy nodes!',
+    srcdoc: BUILTIN_GAMES_HTML.neonOrbit
+  },
+  {
+    id: 'turbo-lane-drift',
+    title: 'Turbo Lane Drift',
+    category: 'Racing',
+    emoji: '🏎️',
+    gradient: 'linear-gradient(135deg, #F97316 0%, #EF4444 100%)',
+    badge: 'HOT',
+    size: 'tile-wide',
+    rating: 4.8,
+    plays: 11340,
+    mobileReady: true,
+    controls: 'Tap Left/Right side of screen or Left/Right Arrow keys',
+    desc: 'Weave through high-speed highway traffic in this sleek mobile & desktop racer.',
+    srcdoc: BUILTIN_GAMES_HTML.turboDrift
+  },
+  {
+    id: 'brick-breaker-blitz',
+    title: 'Brick Breaker Blitz',
+    category: 'Action',
+    emoji: '🧱',
+    gradient: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 100%)',
+    badge: 'NEW',
+    size: '',
+    rating: 4.7,
+    plays: 9420,
+    mobileReady: true,
+    controls: 'Slide finger or move mouse to control paddle',
+    desc: 'Smash rainbow neon blocks with precision angled shots.',
+    srcdoc: BUILTIN_GAMES_HTML.brickSmash
+  },
+  {
+    id: '2048-pocket-edition',
+    title: '2048 Pocket',
+    category: 'Puzzle',
+    emoji: '🧩',
+    gradient: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
+    badge: 'MOBILE',
+    size: '',
+    rating: 4.9,
+    plays: 19200,
+    mobileReady: true,
+    controls: 'Swipe in any direction or use Arrow keys',
+    desc: 'Merge matching tiles to reach the legendary 2048 block.',
+    srcdoc: BUILTIN_GAMES_HTML.colorMatch2048
+  },
+  {
+    id: 'sky-flap-adventure',
+    title: 'Sky Flap',
+    category: 'Arcade',
+    emoji: '🐤',
+    gradient: 'linear-gradient(135deg, #06B6D4 0%, #10B981 100%)',
+    badge: '',
+    size: '',
+    rating: 4.6,
+    plays: 8760,
+    mobileReady: true,
+    controls: 'Tap anywhere or press Spacebar to flap',
+    desc: 'Navigate emerald pipes in crisp 60FPS arcade flight.',
+    srcdoc: BUILTIN_GAMES_HTML.skyFlap
+  },
+  {
+    id: 'snake-pulse-neon',
+    title: 'Snake Pulse',
+    category: 'Arcade',
+    emoji: '🐍',
+    gradient: 'linear-gradient(135deg, #10B981 0%, #047857 100%)',
+    badge: 'MOBILE',
+    size: 'tile-wide',
+    rating: 4.8,
+    plays: 12100,
+    mobileReady: true,
+    controls: 'Swipe on touchscreens or press Arrow keys',
+    desc: 'Wrap-around neon grid snake with ultra-responsive touch swipe controls.',
+    srcdoc: BUILTIN_GAMES_HTML.snakePulse
+  },
+  {
+    id: 'penalty-kick-pro',
+    title: 'Penalty Kick Pro',
+    category: 'Sports',
+    emoji: '⚽',
+    gradient: 'linear-gradient(135deg, #22C55E 0%, #15803D 100%)',
+    badge: 'NEW',
+    size: '',
+    rating: 4.7,
+    plays: 7850,
+    mobileReady: true,
+    controls: 'Tap or click anywhere inside the goal net to curve your shot',
+    desc: 'Beat the agile goalkeeper and rack up consecutive penalty goals!',
+    srcdoc: BUILTIN_GAMES_HTML.penaltyKick
+  },
+  {
+    id: 'cyber-pong-duel',
+    title: 'Cyber Pong Duel',
+    category: 'Multiplayer',
+    emoji: '🏓',
+    gradient: 'linear-gradient(135deg, #6366F1 0%, #312E81 100%)',
+    badge: '',
+    size: '',
+    rating: 4.6,
+    plays: 6430,
+    mobileReady: true,
+    controls: 'Drag bottom paddle (or play 2-player on one touchscreen!)',
+    desc: 'Fast-paced table duel supporting both solo AI challenge and local 2-player touch!',
+    srcdoc: BUILTIN_GAMES_HTML.pongDuel
+  }
+];
+
+const state = {
+  games: [...DEFAULT_GAMES],
+  favorites: JSON.parse(localStorage.getItem(STORAGE_KEYS.FAVORITES) || '[]'),
+  recent: JSON.parse(localStorage.getItem(STORAGE_KEYS.RECENT) || '[]'),
+  user: JSON.parse(localStorage.getItem(STORAGE_KEYS.USER) || 'null'),
+  activeCategory: 'All',
+  onlyFavorites: false,
+  searchQuery: '',
+  sortBy: 'featured',
+  currentGame: null,
+  authMode: 'login',
+  supabase: null
+};
+
+function initSupabaseClient() {
+  const url = localStorage.getItem(STORAGE_KEYS.SB_URL);
+  const key = localStorage.getItem(STORAGE_KEYS.SB_KEY);
+  if (url && key && window.supabase) {
+    try {
+      state.supabase = window.supabase.createClient(url, key);
+      const banner = document.getElementById('cloudStatusBanner');
+      if (banner) {
+        banner.innerHTML = `<strong>✅ Cloud Connected:</strong> Synced with Supabase (<code>${new URL(url).hostname}</code>).`;
+      }
+      const urlInput = document.getElementById('sbUrlInput');
+      const keyInput = document.getElementById('sbKeyInput');
+      if (urlInput) urlInput.value = url;
+      if (keyInput) keyInput.value = key;
+      fetchCloudGames();
+    } catch (err) {
+      console.warn('Supabase init warning:', err);
+    }
+  }
+}
+
+async function fetchCloudGames() {
+  if (!state.supabase) return;
+  try {
+    const { data, error } = await state.supabase
+      .from('games')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (!error && Array.isArray(data)) {
+      const cloudMapped = data.map(g => ({
+        id: 'cloud-' + g.id,
+        title: g.title,
+        category: g.category || 'Arcade',
+        emoji: g.emoji || '🎮',
+        thumb: g.thumb_url || '',
+        gradient: 'linear-gradient(135deg, #6366F1 0%, #EC4899 100%)',
+        badge: 'CLOUD',
+        size: '',
+        rating: g.rating || 4.8,
+        plays: g.plays || 100,
+        mobileReady: true,
+        controls: g.description || 'Touch or Keyboard Controls',
+        desc: g.description || 'Community cloud game',
+        embedUrl: g.embed_url
+      }));
+      mergeAllGames(cloudMapped);
+    }
+  } catch (e) {
+    console.warn('Cloud fetch skipped:', e);
+  }
+}
+
+function mergeAllGames(cloudGames = []) {
+  const customLocal = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_GAMES) || '[]');
+  state.games = [...cloudGames, ...customLocal, ...DEFAULT_GAMES];
+  renderAll();
 }
 
 function showToast(msg) {
   const container = document.getElementById('toastContainer');
   if (!container) return;
   const el = document.createElement('div');
-  el.className =
-    'bg-slate-950/95 border border-sky-400/50 text-white text-xs font-extrabold px-4 py-2.5 rounded-2xl shadow-xl backdrop-blur-md transition-opacity duration-300';
+  el.className = 'toast';
   el.textContent = msg;
   container.appendChild(el);
   setTimeout(() => {
     el.style.opacity = '0';
-    setTimeout(() => el.remove(), 300);
-  }, 2600);
+    el.style.transform = 'translateY(10px)';
+    el.style.transition = 'all 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 2800);
 }
 
-function loadLocalProgressState() {
-  try {
-    const rawRecent = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.RECENT);
-    if (rawRecent) recentIds = JSON.parse(rawRecent) || [];
-  } catch {
-    recentIds = [];
-  }
+function updateUserUI() {
+  const openAuthBtn = document.getElementById('openAuthBtn');
+  const chip = document.getElementById('userProfileChip');
+  const statusTitle = document.getElementById('playerStatusTitle');
+  const statusSub = document.getElementById('playerStatusSub');
+  const xpFill = document.getElementById('xpBarFill');
 
-  try {
-    const rawDrafts = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.LOCAL_DRAFTS);
-    if (rawDrafts) {
-      const parsed = JSON.parse(rawDrafts);
-      if (Array.isArray(parsed)) {
-        localDraftGames = parsed
-          .filter((g) => g && validateAndNormalizeGameUrl(g.url).ok)
-          .map((g) => ({ ...g, isLocalDraft: true, isCloud: false }));
-      }
-    }
-  } catch {
-    localDraftGames = [];
-  }
+  if (state.user) {
+    if (openAuthBtn) openAuthBtn.style.display = 'none';
+    if (chip) chip.style.display = 'flex';
+    const xp = state.user.xp || 0;
+    const level = Math.floor(xp / 100) + 1;
+    const progress = xp % 100;
 
-  try {
-    playerXp = Number(localStorage.getItem(APP_CONFIG.STORAGE_KEYS.XP)) || 0;
-  } catch {
-    playerXp = 0;
-  }
+    const avatarEl = document.getElementById('userAvatarLetter');
+    const nameEl = document.getElementById('userDisplayName');
+    const lvlEl = document.getElementById('userLevelText');
+    if (avatarEl) avatarEl.textContent = (state.user.name || 'P')[0].toUpperCase();
+    if (nameEl) nameEl.textContent = state.user.name;
+    if (lvlEl) lvlEl.textContent = `Lvl ${level} • ${xp} XP`;
 
-  const today = new Date().toISOString().slice(0, 10);
-  try {
-    const rawClaims = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.XP_CLAIMS);
-    const parsedClaims = rawClaims ? JSON.parse(rawClaims) : null;
-    if (parsedClaims && parsedClaims.date === today) {
-      xpClaims = parsedClaims;
-    } else {
-      xpClaims = { date: today, played: {}, rated: {}, liked: {} };
-    }
-  } catch {
-    xpClaims = { date: today, played: {}, rated: {}, liked: {} };
-  }
-}
+    if (statusTitle) statusTitle.textContent = `🏆 Welcome back, ${state.user.name}!`;
+    if (statusSub) statusSub.textContent = `Arcade Level ${level} (${progress}/100 XP to next level) • ${state.favorites.length} saved games`;
+    if (xpFill) xpFill.style.width = `${Math.max(10, progress)}%`;
 
-function updateDailyStreak() {
-  const badge = document.getElementById('dailyStreakBadge');
-  if (!badge) return;
-  const today = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  let streak = 1;
-  try {
-    const raw = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.STREAK);
-    const data = raw ? JSON.parse(raw) : null;
-    if (data && data.lastDate === today) {
-      streak = Number(data.count) || 1;
-    } else if (data && data.lastDate === yesterday) {
-      streak = (Number(data.count) || 1) + 1;
-    }
-    localStorage.setItem(
-      APP_CONFIG.STORAGE_KEYS.STREAK,
-      JSON.stringify({ lastDate: today, count: streak })
-    );
-  } catch {}
-  badge.textContent = `Day ${streak} Streak`;
-}
+    const loggedOutView = document.getElementById('authLoggedOutView');
+    const loggedInView = document.getElementById('authLoggedInView');
+    if (loggedOutView) loggedOutView.style.display = 'none';
+    if (loggedInView) loggedInView.style.display = 'block';
 
-function updateXpBadge() {
-  const badge = document.getElementById('playerXpBadge');
-  if (!badge) return;
-  const rank =
-    playerXp >= 1000
-      ? 'Arcade Legend'
-      : playerXp >= 500
-      ? 'Pro Gamer'
-      : playerXp >= 150
-      ? 'Explorer'
-      : 'Rookie';
-  badge.textContent = `${playerXp} XP • ${rank}`;
-}
-
-function addXp(amount, reason) {
-  playerXp += amount;
-  try {
-    localStorage.setItem(APP_CONFIG.STORAGE_KEYS.XP, String(playerXp));
-  } catch {}
-  updateXpBadge();
-  if (reason) showToast(`+${amount} XP — ${reason}`);
-}
-
-function awardOncePerAction(bucket, key, amount, reason) {
-  const today = new Date().toISOString().slice(0, 10);
-  if (xpClaims.date !== today) {
-    xpClaims = { date: today, played: {}, rated: {}, liked: {} };
-  }
-  if (!xpClaims[bucket]) xpClaims[bucket] = {};
-  if (xpClaims[bucket][key]) return false;
-  xpClaims[bucket][key] = true;
-  try {
-    localStorage.setItem(APP_CONFIG.STORAGE_KEYS.XP_CLAIMS, JSON.stringify(xpClaims));
-  } catch {}
-  addXp(amount, reason);
-  return true;
-}
-
-function recordRecentGame(gameId) {
-  recentIds = [gameId, ...recentIds.filter((id) => id !== gameId)].slice(0, 12);
-  try {
-    localStorage.setItem(APP_CONFIG.STORAGE_KEYS.RECENT, JSON.stringify(recentIds));
-  } catch {}
-}
-
-function getAllGames() {
-  return [...DEFAULT_GAMES, ...cloudGames, ...localDraftGames];
-}
-
-function getGameMetrics(game) {
-  const dbStats = statsByGame[game.id];
-  const baseLikes = game.isCloud || game.isLocalDraft ? 0 : Number(game.likes) || 0;
-  const likeCount = baseLikes + (dbStats ? dbStats.likeCount : 0);
-
-  const ratingCount = dbStats ? dbStats.ratingCount : 0;
-  const avgRating = ratingCount > 0 ? dbStats.avgRating : Number(game.rating) || 4.5;
-
-  return {
-    likeCount,
-    ratingCount,
-    avgRating,
-    userLiked: Boolean(userLikes[game.id]),
-    userStar: userRatings[game.id] || 0
-  };
-}
-
-function updateCloudStatusBanner() {
-  const banner = document.getElementById('cloudStatusBanner');
-  if (!banner) return;
-  if (isLoadingCloud) {
-    banner.textContent = 'Syncing community games, ratings & likes...';
-    banner.className =
-      'mb-3 text-xs font-bold text-sky-200 bg-slate-950/75 border border-sky-400/30 rounded-2xl px-4 py-2';
-    banner.classList.remove('hidden');
-  } else if (cloudLoadError) {
-    banner.textContent = `Cloud sync warning: ${cloudLoadError}`;
-    banner.className =
-      'mb-3 text-xs font-bold text-amber-300 bg-amber-950/70 border border-amber-400/40 rounded-2xl px-4 py-2';
-    banner.classList.remove('hidden');
+    const modalName = document.getElementById('profileModalName');
+    const modalEmail = document.getElementById('profileModalEmail');
+    const modalStats = document.getElementById('profileStatsSummary');
+    if (modalName) modalName.textContent = `${state.user.name} (Level ${level})`;
+    if (modalEmail) modalEmail.textContent = state.user.email;
+    if (modalStats) modalStats.textContent = `Level ${level} • ${xp} XP • ${state.favorites.length} Favorites`;
   } else {
-    banner.classList.add('hidden');
+    if (openAuthBtn) openAuthBtn.style.display = 'inline-flex';
+    if (chip) chip.style.display = 'none';
+    if (statusTitle) statusTitle.textContent = '🎮 Guest Arcade Pass';
+    if (statusSub) statusSub.textContent = 'Sign in to sync your XP, favorites & custom games across mobile & desktop!';
+    if (xpFill) xpFill.style.width = '15%';
+
+    const loggedOutView = document.getElementById('authLoggedOutView');
+    const loggedInView = document.getElementById('authLoggedInView');
+    if (loggedOutView) loggedOutView.style.display = 'block';
+    if (loggedInView) loggedInView.style.display = 'none';
   }
 }
 
-function updateAuthUI() {
-  const loginBtn = document.getElementById('nova-login-btn');
-  const userBadge = document.getElementById('nova-user-badge');
-  const logoutBtn = document.getElementById('nova-logout-btn');
-  if (!loginBtn || !userBadge || !logoutBtn) return;
+function awardXP(amount) {
+  if (!state.user) return;
+  state.user.xp = (state.user.xp || 0) + amount;
+  localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(state.user));
+  updateUserUI();
+}
 
-  if (currentUser) {
-    const name =
-      currentUser.user_metadata?.user_name ||
-      currentUser.user_metadata?.full_name ||
-      currentUser.email ||
-      'Player';
-    loginBtn.style.display = 'none';
-    userBadge.style.display = 'inline-block';
-    userBadge.textContent = name;
-    logoutBtn.style.display = 'inline-block';
+function toggleFavorite(gameId, e) {
+  if (e) e.stopPropagation();
+  const idx = state.favorites.indexOf(gameId);
+  if (idx === -1) {
+    state.favorites.push(gameId);
+    showToast('❤️ Added to Favorites!');
   } else {
-    loginBtn.style.display = 'inline-block';
-    userBadge.style.display = 'none';
-    logoutBtn.style.display = 'none';
+    state.favorites.splice(idx, 1);
+    showToast('💔 Removed from Favorites');
+  }
+  localStorage.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(state.favorites));
+  updateFavBadge();
+  updateUserUI();
+  renderAll();
+  if (state.currentGame && state.currentGame.id === gameId) {
+    updatePlayerFavButton();
   }
 }
 
-function openAuthModal(noticeMsg = '') {
-  const modal = document.getElementById('nova-auth-modal');
-  const msgEl = document.getElementById('nova-auth-msg');
-  if (msgEl) msgEl.textContent = noticeMsg;
-  modalManager.open(modal, { displayStyle: 'flex' });
+function updateFavBadge() {
+  const badge = document.getElementById('favCountBadge');
+  if (badge) badge.textContent = state.favorites.length;
 }
 
-function closeAuthModal() {
-  modalManager.close(document.getElementById('nova-auth-modal'));
+function recordRecentPlay(gameId) {
+  state.recent = [gameId, ...state.recent.filter(id => id !== gameId)].slice(0, 6);
+  localStorage.setItem(STORAGE_KEYS.RECENT, JSON.stringify(state.recent));
+  renderRecentSection();
 }
 
-function openPublishModal() {
-  if (!currentUser) {
-    pendingPostAuthAction = () => openPublishModal();
-    openAuthModal('Sign in to submit a game URL to the community.');
-    return;
-  }
-  const modal = document.getElementById('publishModal');
-  document.getElementById('publishForm').reset();
-  showPublishError('');
-  document.getElementById('submitPublishBtn').textContent = 'Publish Live Now';
-  modalManager.open(modal, { displayStyle: 'flex' });
-}
+function createGameCardElement(game, compact = false) {
+  const isFav = state.favorites.includes(game.id);
+  const card = document.createElement('article');
+  card.className = `game-card ${!compact && game.size ? game.size : ''}`;
+  card.setAttribute('tabindex', '0');
+  card.setAttribute('aria-label', `Play ${game.title}`);
 
-function closePublishModal() {
-  showPublishError('');
-  modalManager.close(document.getElementById('publishModal'));
-}
+  let badgeHtml = '';
+  if (game.badge === 'HOT') badgeHtml = `<span class="tag-pill tag-hot">🔥 HOT</span>`;
+  else if (game.badge === 'NEW') badgeHtml = `<span class="tag-pill tag-new">✨ NEW</span>`;
+  else if (game.badge === 'CLOUD') badgeHtml = `<span class="tag-pill tag-cloud">☁️ CLOUD</span>`;
+  else if (game.mobileReady) badgeHtml = `<span class="tag-pill tag-mobile">📱 TOUCH</span>`;
+  else badgeHtml = `<span></span>`;
 
-function openReportModal() {
-  if (!currentGame) return;
-  if (!currentUser) {
-    pendingPostAuthAction = () => openReportModal();
-    openAuthModal('Sign in to report a game to moderators.');
-    return;
-  }
-  document.getElementById('reportGameTitleLabel').textContent = currentGame.title;
-  document.getElementById('reportReasonInput').value = '';
-  document.getElementById('reportErrorMsg').classList.add('hidden');
-  modalManager.open(document.getElementById('reportModal'), { displayStyle: 'flex' });
-}
+  const visualHtml = game.thumb
+    ? `<img src="${game.thumb}" alt="${game.title}" class="game-thumb" loading="lazy" />`
+    : `<div class="game-thumb-art" style="background:${game.gradient || 'linear-gradient(135deg,#4361EE,#7209B7)'};">${game.emoji || '🎮'}</div>`;
 
-function closeReportModal() {
-  modalManager.close(document.getElementById('reportModal'));
-}
+  card.innerHTML = `
+    ${visualHtml}
+    <div class="game-badges">
+      ${badgeHtml}
+      <button type="button" class="fav-btn ${isFav ? 'active' : ''}" title="${isFav ? 'Remove Favorite' : 'Save Favorite'}">
+        ${isFav ? '❤️' : '🤍'}
+      </button>
+    </div>
+    <div class="play-hover-pill">▶ PLAY</div>
+    <div class="game-overlay">
+      <div class="game-title">${game.title}</div>
+      <div class="game-meta-row">
+        <span>${game.category}</span>
+        <span>⭐ ${Number(game.rating || 4.8).toFixed(1)}</span>
+      </div>
+    </div>
+  `;
 
-function showPublishError(msg) {
-  const el = document.getElementById('publishErrorMsg');
-  if (!el) return;
-  if (!msg) {
-    el.textContent = '';
-    el.classList.add('hidden');
-  } else {
-    el.textContent = msg;
-    el.classList.remove('hidden');
-  }
-}
-
-function renderCategories() {
-  const bar = document.getElementById('categoryBar');
-  if (!bar) return;
-  bar.innerHTML = '';
-  APP_CONFIG.CATEGORIES.forEach((cat) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.setAttribute('role', 'tab');
-    const isSelected = activeCategory === cat;
-    btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-    btn.className = isSelected
-      ? 'px-3.5 py-2 rounded-2xl text-xs font-black whitespace-nowrap bg-white text-slate-950 shadow-md transition'
-      : 'px-3.5 py-2 rounded-2xl text-xs font-extrabold whitespace-nowrap bg-slate-950/60 hover:bg-slate-900 text-white border border-white/15 transition';
-    btn.textContent = cat;
-    btn.addEventListener('click', () => {
-      activeCategory = cat;
-      renderCategories();
-      renderPortalGrid();
-    });
-    bar.appendChild(btn);
-  });
-}
-
-function createTileArtworkElement(game) {
-  const img = document.createElement('img');
-  img.className = 'tile-cover';
-  img.alt = `${game.title} cover`;
-  img.loading = 'lazy';
-  img.src = game.icon || generateAutoThumbnailDataUrl(game.title, game.category);
-  img.onerror = () => {
-    img.onerror = null;
-    img.src = generateAutoThumbnailDataUrl(game.title, game.category);
-  };
-  return img;
-}
-
-function renderPortalGrid() {
-  const grid = document.getElementById('pokiGrid');
-  const emptyState = document.getElementById('emptySearchState');
-  const countBadge = document.getElementById('gameCountBadge');
-  if (!grid || !emptyState || !countBadge) return;
-
-  const all = getAllGames();
-  const filtered = all.filter((g) => {
-    let matchesCat = true;
-    if (activeCategory === 'Favorites') {
-      matchesCat = Boolean(userLikes[g.id]);
-    } else if (activeCategory === 'Recent') {
-      matchesCat = recentIds.includes(g.id);
-    } else if (activeCategory === 'Community Live') {
-      // Community Live contains games returned by the cloud table.
-      matchesCat = Boolean(g.isCloud);
-    } else if (activeCategory !== 'All Games') {
-      matchesCat = g.category === activeCategory;
+  card.querySelector('.fav-btn').addEventListener('click', (e) => toggleFavorite(game.id, e));
+  card.addEventListener('click', () => launchGame(game));
+  card.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      launchGame(game);
     }
-
-    const q = searchQuery.trim().toLowerCase();
-    const matchesQuery =
-      !q || g.title.toLowerCase().includes(q) || g.category.toLowerCase().includes(q);
-    return matchesCat && matchesQuery;
   });
 
-  if (activeCategory === 'Recent') {
-    filtered.sort((a, b) => recentIds.indexOf(a.id) - recentIds.indexOf(b.id));
-  } else if (sortMode === 'rating') {
-    filtered.sort((a, b) => getGameMetrics(b).avgRating - getGameMetrics(a).avgRating);
-  } else if (sortMode === 'likes') {
-    filtered.sort((a, b) => getGameMetrics(b).likeCount - getGameMetrics(a).likeCount);
-  } else if (sortMode === 'az') {
-    filtered.sort((a, b) => a.title.localeCompare(b.title));
+  return card;
+}
+
+function renderRecentSection() {
+  const section = document.getElementById('recentSection');
+  const grid = document.getElementById('recentGrid');
+  if (!section || !grid) return;
+
+  const recentGames = state.recent
+    .map(id => state.games.find(g => g.id === id))
+    .filter(Boolean);
+
+  if (recentGames.length === 0) {
+    section.style.display = 'none';
+    return;
   }
 
-  const cloudCount = filtered.filter((g) => g.isCloud).length;
-  countBadge.textContent = `${filtered.length} Game${filtered.length === 1 ? '' : 's'} (${cloudCount} Community)`;
-
+  section.style.display = 'block';
+  const countEl = document.getElementById('recentCount');
+  if (countEl) countEl.textContent = recentGames.length;
   grid.innerHTML = '';
-  if (filtered.length === 0) {
-    grid.classList.add('hidden');
-    emptyState.classList.remove('hidden');
-    emptyState.classList.add('flex');
-    return;
-  }
-  grid.classList.remove('hidden');
-  emptyState.classList.add('hidden');
-  emptyState.classList.remove('flex');
-
-  filtered.forEach((game) => {
-    const metrics = getGameMetrics(game);
-    const tile = document.createElement('article');
-    tile.className = 'game-tile' + (game.featured ? ' tile-featured' : '');
-    tile.setAttribute('role', 'button');
-    tile.setAttribute('tabindex', '0');
-    tile.setAttribute('aria-label', `Play ${game.title}`);
-    tile.appendChild(createTileArtworkElement(game));
-
-    const overlay = document.createElement('div');
-    overlay.className = 'tile-label-bar';
-    const badgeRow = document.createElement('div');
-    badgeRow.className = 'flex items-center justify-between gap-1 mb-1';
-
-    const catTag = document.createElement('span');
-    catTag.className =
-      'text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-400/90 text-slate-950';
-    catTag.textContent = game.isCloud
-      ? 'COMMUNITY LIVE'
-      : game.isLocalDraft
-      ? 'LOCAL DRAFT'
-      : game.category;
-    badgeRow.appendChild(catTag);
-
-    const ratingBadge = document.createElement('span');
-    ratingBadge.className =
-      'text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-400/90 text-slate-950 flex items-center gap-0.5';
-    ratingBadge.textContent = `★ ${metrics.avgRating.toFixed(1)}`;
-    badgeRow.appendChild(ratingBadge);
-
-    const titleEl = document.createElement('h3');
-    titleEl.className = game.featured
-      ? 'text-base sm:text-xl font-black text-white leading-tight drop-shadow'
-      : 'text-xs sm:text-sm font-extrabold text-white leading-tight drop-shadow line-clamp-2';
-    titleEl.textContent = game.title;
-
-    overlay.appendChild(badgeRow);
-    overlay.appendChild(titleEl);
-    tile.appendChild(overlay);
-
-    tile.addEventListener('click', () => launchGame(game.id));
-    tile.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        launchGame(game.id);
-      }
-    });
-    grid.appendChild(tile);
-  });
+  recentGames.forEach(g => grid.appendChild(createGameCardElement(g, true)));
 }
 
-function resetTheaterMode() {
-  isTheaterMode = false;
-  document.body.classList.remove('theater-mode-active');
-  const btn = document.getElementById('theaterModeBtn');
-  if (btn) btn.setAttribute('aria-pressed', 'false');
-}
+function getFilteredGames() {
+  let list = [...state.games];
 
-function updateResumeButtonVisibility() {
-  const btn = document.getElementById('resumeGameHeaderBtn');
-  const portalVisible = !document.getElementById('portalView').classList.contains('hidden');
-  if (btn) {
-    if (currentGame && portalVisible) {
-      btn.classList.remove('hidden');
-      btn.classList.add('inline-flex');
+  if (state.onlyFavorites) {
+    list = list.filter(g => state.favorites.includes(g.id));
+  } else if (state.activeCategory !== 'All') {
+    if (state.activeCategory === 'Mobile') {
+      list = list.filter(g => g.mobileReady);
     } else {
-      btn.classList.add('hidden');
-      btn.classList.remove('inline-flex');
+      list = list.filter(g => g.category.toLowerCase() === state.activeCategory.toLowerCase());
     }
   }
+
+  if (state.searchQuery.trim()) {
+    const q = state.searchQuery.trim().toLowerCase();
+    list = list.filter(g =>
+      g.title.toLowerCase().includes(q) ||
+      g.category.toLowerCase().includes(q) ||
+      (g.desc && g.desc.toLowerCase().includes(q))
+    );
+  }
+
+  if (state.sortBy === 'popular') {
+    list.sort((a, b) => (b.plays || 0) - (a.plays || 0));
+  } else if (state.sortBy === 'rating') {
+    list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  } else if (state.sortBy === 'newest') {
+    list.reverse();
+  }
+
+  return list;
 }
 
-function switchMainView(view) {
-  const portalView = document.getElementById('portalView');
-  const playerView = document.getElementById('playerView');
-  if (view === 'player') {
-    portalView.classList.add('hidden');
-    playerView.classList.remove('hidden');
+function renderAll() {
+  const grid = document.getElementById('gamesGrid');
+  const empty = document.getElementById('emptyState');
+  const heading = document.getElementById('catalogHeading');
+  const countEl = document.getElementById('catalogCount');
+  if (!grid) return;
+
+  const filtered = getFilteredGames();
+
+  if (heading) {
+    if (state.onlyFavorites) {
+      heading.textContent = '❤️ Your Favorite Games';
+    } else if (state.searchQuery.trim()) {
+      heading.textContent = `🔍 Search Results for "${state.searchQuery.trim()}"`;
+    } else if (state.activeCategory !== 'All') {
+      heading.textContent = `🎯 ${state.activeCategory} Games`;
+    } else {
+      heading.textContent = '🔥 Popular HTML5 & Mobile Games';
+    }
+  }
+
+  if (countEl) countEl.textContent = filtered.length;
+  grid.innerHTML = '';
+
+  if (filtered.length === 0) {
+    if (empty) empty.style.display = 'block';
   } else {
-    resetTheaterMode();
-    playerView.classList.add('hidden');
-    portalView.classList.remove('hidden');
-    renderPortalGrid();
-  }
-  updateResumeButtonVisibility();
-}
-
-function updatePlayerSocialUI() {
-  if (!currentGame) return;
-  const { likeCount, ratingCount, avgRating, userLiked, userStar } = getGameMetrics(currentGame);
-
-  const avgEl = document.getElementById('avgRatingText');
-  if (avgEl) {
-    avgEl.textContent =
-      ratingCount > 0 ? `${avgRating.toFixed(1)} (${ratingCount})` : avgRating.toFixed(1);
+    if (empty) empty.style.display = 'none';
+    filtered.forEach(game => grid.appendChild(createGameCardElement(game, false)));
   }
 
-  const starBtns = document.querySelectorAll('#starRatingContainer [data-star]');
-  const activeThreshold = userStar > 0 ? userStar : Math.round(avgRating);
-  starBtns.forEach((btn) => {
-    const val = Number(btn.dataset.star);
-    const svg = btn.querySelector('svg');
-    if (svg) svg.style.color = val <= activeThreshold ? '#fbbf24' : '#475569';
-    btn.setAttribute('aria-pressed', val === userStar ? 'true' : 'false');
-  });
-
-  const likeBtn = document.getElementById('likeGameBtn');
-  const heart = document.getElementById('likeHeartIcon');
-  const likeCountText = document.getElementById('likeCountText');
-  if (likeBtn) likeBtn.setAttribute('aria-pressed', userLiked ? 'true' : 'false');
-  if (heart) heart.setAttribute('fill', userLiked ? 'currentColor' : 'none');
-  if (likeCountText) likeCountText.textContent = String(likeCount);
+  renderRecentSection();
 }
 
-function renderSimilarGames(activeGame) {
-  const container = document.getElementById('recommendedGrid');
-  if (!container) return;
-  container.innerHTML = '';
-  const all = getAllGames().filter((g) => g.id !== activeGame.id);
-  const sameCategory = all.filter((g) => g.category === activeGame.category);
-  const otherGames = all.filter((g) => g.category !== activeGame.category);
-  const combined = [...sameCategory, ...otherGames].slice(0, 6);
-
-  combined.forEach((g) => {
-    const card = document.createElement('div');
-    card.setAttribute('role', 'button');
-    card.setAttribute('tabindex', '0');
-    card.setAttribute('aria-label', `Play ${g.title}`);
-    card.className = 'game-tile w-full h-32 sm:h-36 text-left block';
-    card.appendChild(createTileArtworkElement(g));
-
-    const overlay = document.createElement('div');
-    overlay.className = 'tile-label-bar';
-    const title = document.createElement('span');
-    title.className = 'text-xs font-extrabold text-white leading-tight line-clamp-2';
-    title.textContent = g.title;
-    overlay.appendChild(title);
-    card.appendChild(overlay);
-
-    card.addEventListener('click', () => launchGame(g.id));
-    card.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        launchGame(g.id);
-      }
-    });
-    container.appendChild(card);
-  });
-}
-
-function launchGame(gameId) {
-  const game = getAllGames().find((g) => g.id === gameId);
-  if (!game || !validateAndNormalizeGameUrl(game.url).ok) return;
-
-  const isSameGame = currentGame && currentGame.id === game.id;
-  currentGame = game;
-  recordRecentGame(game.id);
-  awardOncePerAction('played', game.id, 10);
-  switchMainView('player');
-
+function launchGame(game) {
+  state.currentGame = game;
+  const overlay = document.getElementById('playerOverlay');
   const iframe = document.getElementById('gameIframe');
-  if (!isSameGame || iframe.src !== game.url) {
-    iframe.src = game.url;
+  const loader = document.getElementById('iframeLoader');
+  const titleEl = document.getElementById('playerTitle');
+  const hintEl = document.getElementById('playerControlsHint');
+
+  if (titleEl) titleEl.textContent = `${game.emoji || '🎮'} ${game.title}`;
+  if (hintEl) hintEl.textContent = `🎮 Controls: ${game.controls || 'Mouse / Touch Tap or Keyboard'}`;
+  updatePlayerFavButton();
+
+  if (loader) loader.classList.remove('hidden');
+  if (overlay) overlay.classList.add('open');
+  document.body.style.overflow = 'hidden';
+
+  if (iframe) {
+    iframe.removeAttribute('src');
+    iframe.removeAttribute('srcdoc');
+
+    setTimeout(() => {
+      if (game.srcdoc) {
+        iframe.srcdoc = game.srcdoc;
+      } else if (game.embedUrl) {
+        iframe.src = game.embedUrl;
+      }
+    }, 60);
+
+    iframe.onload = () => {
+      if (loader) loader.classList.add('hidden');
+    };
   }
 
-  // Update mobile-safe external anchor href directly
-  const extLink = document.getElementById('openExternalBtn');
-  if (extLink && extLink.tagName === 'A') {
-    extLink.href = game.url;
-  }
-
-  document.getElementById('playerGameTitle').textContent = game.title;
-  document.getElementById('playerCategoryBadge').textContent = game.category;
-  document.getElementById('playerGameSubtitle').textContent = `By ${
-    game.developer || 'Unknown Developer'
-  } • ${game.isCloud ? 'Community Live' : game.isLocalDraft ? 'Local Draft' : 'NovaArcade Verified'}`;
-
-  const iconBox = document.getElementById('playerIconBox');
-  iconBox.innerHTML = '';
-  iconBox.appendChild(createTileArtworkElement(game));
-
-  updatePlayerSocialUI();
-  renderSimilarGames(game);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  recordRecentPlay(game.id);
+  awardXP(25);
 }
 
-async function syncStatsAndCloudCatalog() {
-  isLoadingCloud = true;
-  updateCloudStatusBanner();
-
-  const [cloudRes, statsRes] = await Promise.all([
-    fetchCommunityGames(generateAutoThumbnailDataUrl),
-    fetchAllGameStats(currentUser?.id || null)
-  ]);
-
-  isLoadingCloud = false;
-  cloudGames = cloudRes.games;
-  const cloudErrors = [];
-  if (cloudRes.error) cloudErrors.push(`Community games: ${cloudRes.error}`);
-  if (statsRes.error) cloudErrors.push(`Game stats: ${statsRes.error}`);
-  cloudLoadError = cloudErrors.join(' | ') || null;
-  statsByGame = statsRes.statsByGame;
-  userLikes = statsRes.userLikes;
-  userRatings = statsRes.userRatings;
-
-  updateCloudStatusBanner();
-  renderPortalGrid();
-  if (currentGame) updatePlayerSocialUI();
+function closePlayer() {
+  const overlay = document.getElementById('playerOverlay');
+  const iframe = document.getElementById('gameIframe');
+  if (overlay) overlay.classList.remove('open');
+  document.body.style.overflow = '';
+  if (iframe) {
+    iframe.removeAttribute('src');
+    iframe.removeAttribute('srcdoc');
+  }
+  state.currentGame = null;
 }
 
-async function handlePublishSubmit(e) {
-  e.preventDefault();
-  showPublishError('');
-
-  if (!currentUser) {
-    closePublishModal();
-    pendingPostAuthAction = () => openPublishModal();
-    openAuthModal('Please sign in before submitting a game.');
-    return;
-  }
-
-  const title = document.getElementById('pubTitleInput').value.trim();
-  const rawUrl = document.getElementById('pubUrlInput').value.trim();
-  const category = sanitizeCategory(document.getElementById('pubCategorySelect').value);
-
-  const submitBtn = document.getElementById('submitPublishBtn');
-  submitBtn.disabled = true;
-  submitBtn.textContent = 'Publishing...';
-
-  const result = await submitCommunityGame(
-    { title, rawUrl, category },
-    currentUser
-  );
-
-  submitBtn.disabled = false;
-  submitBtn.textContent = 'Publish Live Now';
-
-  if (!result.ok) {
-    showPublishError(result.error);
-    return;
-  }
-
-  closePublishModal();
-  showToast(`"${title}" is now live in Community Live!`);
-  await syncStatsAndCloudCatalog();
-  addXp(100, 'Published a game!');
-  switchMainView('portal');
+function updatePlayerFavButton() {
+  if (!state.currentGame) return;
+  const btn = document.getElementById('playerFavBtn');
+  if (!btn) return;
+  const isFav = state.favorites.includes(state.currentGame.id);
+  btn.textContent = isFav ? '❤️ Saved' : '🤍 Save';
+  btn.classList.toggle('active', isFav);
 }
 
-async function handleLikeToggle() {
-  if (!currentGame) return;
-  if (!currentUser) {
-    pendingPostAuthAction = () => handleLikeToggle();
-    openAuthModal('Sign in to like games across devices.');
-    return;
-  }
-
-  const gameId = currentGame.id;
-  const wasLiked = Boolean(userLikes[gameId]);
-
-  // Optimistic update
-  if (wasLiked) delete userLikes[gameId];
-  else userLikes[gameId] = true;
-
-  if (!statsByGame[gameId]) statsByGame[gameId] = { likeCount: 0, ratingCount: 0, avgRating: 0 };
-  statsByGame[gameId].likeCount = Math.max(0, statsByGame[gameId].likeCount + (wasLiked ? -1 : 1));
-
-  updatePlayerSocialUI();
-  renderPortalGrid();
-
-  const res = await toggleGameLikeInDb(gameId, currentUser.id, wasLiked);
-  if (!res.ok) {
-    showToast(res.error);
-    const refreshed = await fetchAllGameStats(currentUser.id);
-    statsByGame = refreshed.statsByGame;
-    userLikes = refreshed.userLikes;
-    userRatings = refreshed.userRatings;
-    updatePlayerSocialUI();
-    renderPortalGrid();
-    return;
-  }
-
-  if (!wasLiked) {
-    awardOncePerAction('liked', gameId, 15, 'Liked game!');
-  }
+function openModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.add('open');
 }
 
-async function handleRateSubmit(starVal) {
-  if (!currentGame) return;
-  if (!currentUser) {
-    pendingPostAuthAction = () => handleRateSubmit(starVal);
-    openAuthModal('Sign in to submit your star rating.');
-    return;
-  }
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.remove('open');
+}
 
-  const gameId = currentGame.id;
-  const res = await upsertGameRatingInDb(gameId, currentUser.id, starVal);
-  if (!res.ok) {
-    showToast(res.error);
-    return;
-  }
-
-  const refreshed = await fetchAllGameStats(currentUser.id);
-  statsByGame = refreshed.statsByGame;
-  userLikes = refreshed.userLikes;
-  userRatings = refreshed.userRatings;
-
-  updatePlayerSocialUI();
-  renderPortalGrid();
-
-  const earned = awardOncePerAction('rated', gameId, 10, `Rated ${starVal} stars!`);
-  if (!earned) showToast(`Updated your rating to ${starVal} stars`);
+function resetAllFilters() {
+  state.activeCategory = 'All';
+  state.onlyFavorites = false;
+  state.searchQuery = '';
+  const searchInput = document.getElementById('searchInput');
+  const searchClearBtn = document.getElementById('searchClearBtn');
+  if (searchInput) searchInput.value = '';
+  if (searchClearBtn) searchClearBtn.classList.remove('visible');
+  document.getElementById('favFilterBtn')?.classList.remove('active');
+  document.querySelectorAll('.cat-pill').forEach(p => p.classList.toggle('active', p.dataset.cat === 'All'));
+  renderAll();
 }
 
 function bindEvents() {
-  document.getElementById('brandHomeBtn').addEventListener('click', () => {
-    activeCategory = 'All Games';
-    searchQuery = '';
-    document.getElementById('searchInput').value = '';
-    renderCategories();
-    switchMainView('portal');
+  const searchInput = document.getElementById('searchInput');
+  const searchClearBtn = document.getElementById('searchClearBtn');
+
+  searchInput?.addEventListener('input', (e) => {
+    state.searchQuery = e.target.value;
+    searchClearBtn?.classList.toggle('visible', state.searchQuery.length > 0);
+    renderAll();
   });
 
-  document.getElementById('navPortalBtn').addEventListener('click', () => switchMainView('portal'));
-  document.getElementById('resumeGameHeaderBtn').addEventListener('click', () => {
-    if (currentGame) switchMainView('player');
+  searchClearBtn?.addEventListener('click', () => {
+    if (searchInput) searchInput.value = '';
+    state.searchQuery = '';
+    searchClearBtn.classList.remove('visible');
+    renderAll();
   });
 
-  document.getElementById('nova-login-btn').addEventListener('click', () => openAuthModal());
-  document.getElementById('closeAuthModalBtn').addEventListener('click', closeAuthModal);
-  document.getElementById('nova-logout-btn').addEventListener('click', async () => {
-    await signOutUser();
-    currentUser = null;
-    userLikes = {};
-    userRatings = {};
-    updateAuthUI();
-    renderPortalGrid();
-    if (currentGame) updatePlayerSocialUI();
-    showToast('Signed out');
+  document.getElementById('categoryBar')?.addEventListener('click', (e) => {
+    const pill = e.target.closest('.cat-pill');
+    if (!pill) return;
+    document.querySelectorAll('.cat-pill').forEach(p => p.classList.remove('active'));
+    pill.classList.add('active');
+    state.activeCategory = pill.dataset.cat;
+    state.onlyFavorites = false;
+    document.getElementById('favFilterBtn')?.classList.remove('active');
+    renderAll();
   });
 
-  document.getElementById('githubSignInBtn').addEventListener('click', async () => {
-    const msg = document.getElementById('nova-auth-msg');
-    msg.textContent = 'Redirecting to GitHub...';
-    const res = await signInWithGitHub();
-    if (res?.error) msg.textContent = res.error.message;
+  document.getElementById('favFilterBtn')?.addEventListener('click', () => {
+    state.onlyFavorites = !state.onlyFavorites;
+    document.getElementById('favFilterBtn')?.classList.toggle('active', state.onlyFavorites);
+    renderAll();
   });
 
-  document.getElementById('emailSignInForm').addEventListener('submit', async (e) => {
+  document.getElementById('sortSelect')?.addEventListener('change', (e) => {
+    state.sortBy = e.target.value;
+    renderAll();
+  });
+
+  document.getElementById('resetFiltersBtn')?.addEventListener('click', resetAllFilters);
+  document.getElementById('brandHomeBtn')?.addEventListener('click', (e) => {
     e.preventDefault();
-    const email = document.getElementById('nova-auth-email').value.trim();
-    const password = document.getElementById('nova-auth-password').value;
-    const msg = document.getElementById('nova-auth-msg');
-    msg.textContent = 'Signing in...';
-    const res = await signInWithEmail(email, password);
-    if (res?.error) {
-      msg.textContent = res.error.message;
+    resetAllFilters();
+  });
+
+  document.getElementById('heroFeaturedCard')?.addEventListener('click', () => {
+    launchGame(state.games.find(g => g.id === 'neon-orbit-dash') || state.games[0]);
+  });
+
+  document.getElementById('randomGameBtn')?.addEventListener('click', () => {
+    const pick = state.games[Math.floor(Math.random() * state.games.length)];
+    if (pick) launchGame(pick);
+  });
+
+  document.getElementById('clearRecentBtn')?.addEventListener('click', () => {
+    state.recent = [];
+    localStorage.removeItem(STORAGE_KEYS.RECENT);
+    renderRecentSection();
+    showToast('🧹 Play history cleared');
+  });
+
+  document.getElementById('closePlayerBtn')?.addEventListener('click', closePlayer);
+  document.getElementById('playerFavBtn')?.addEventListener('click', () => {
+    if (state.currentGame) toggleFavorite(state.currentGame.id);
+  });
+
+  document.getElementById('toggleMobileViewBtn')?.addEventListener('click', (e) => {
+    const shell = document.getElementById('iframeShell');
+    if (!shell) return;
+    shell.classList.toggle('mobile-mode');
+    e.currentTarget.classList.toggle('active', shell.classList.contains('mobile-mode'));
+  });
+
+  document.getElementById('reloadGameBtn')?.addEventListener('click', () => {
+    if (state.currentGame) launchGame(state.currentGame);
+  });
+
+  document.getElementById('fullscreenBtn')?.addEventListener('click', () => {
+    const shell = document.getElementById('iframeShell');
+    if (!shell) return;
+    if (!document.fullscreenElement) {
+      shell.requestFullscreen?.().catch(() => {});
     } else {
-      closeAuthModal();
-      showToast(`Signed in as ${email}`);
+      document.exitFullscreen?.();
     }
   });
 
-  document.getElementById('emailSignUpBtn').addEventListener('click', async () => {
-    const email = document.getElementById('nova-auth-email').value.trim();
-    const password = document.getElementById('nova-auth-password').value;
-    const msg = document.getElementById('nova-auth-msg');
-    if (!email || password.length < 6) {
-      msg.textContent = 'Enter email & password (6+ chars).';
-      return;
-    }
-    msg.textContent = 'Creating account...';
-    const res = await signUpWithEmail(email, password);
-    if (res?.error) {
-      msg.textContent = res.error.message;
-    } else {
-      msg.textContent = 'Account created! Check your inbox or sign in now.';
-    }
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.close));
   });
 
-  document.getElementById('sortSelect').addEventListener('change', (e) => {
-    sortMode = e.target.value;
-    renderPortalGrid();
-  });
-
-  document.getElementById('searchInput').addEventListener('input', (e) => {
-    searchQuery = e.target.value;
-    renderPortalGrid();
-  });
-
-  document.getElementById('resetFiltersBtn').addEventListener('click', () => {
-    activeCategory = 'All Games';
-    searchQuery = '';
-    document.getElementById('searchInput').value = '';
-    renderCategories();
-    renderPortalGrid();
-  });
-
-  document.getElementById('backToArcadeBtn').addEventListener('click', () => switchMainView('portal'));
-
-  document.getElementById('theaterModeBtn').addEventListener('click', () => {
-    isTheaterMode = !isTheaterMode;
-    document.body.classList.toggle('theater-mode-active', isTheaterMode);
-    document.getElementById('theaterModeBtn').setAttribute('aria-pressed', String(isTheaterMode));
-  });
-
-  document.getElementById('likeGameBtn').addEventListener('click', handleLikeToggle);
-
-  document.querySelectorAll('#starRatingContainer [data-star]').forEach((btn) => {
-    btn.addEventListener('click', () => handleRateSubmit(Number(btn.dataset.star)));
-  });
-
-  document.getElementById('shareGameBtn').addEventListener('click', () => {
-    if (!currentGame) return;
-    const shareUrl = `${window.location.origin}${window.location.pathname}#game=${encodeURIComponent(
-      currentGame.id
-    )}`;
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard
-        .writeText(shareUrl)
-        .then(() => showToast('Game link copied to clipboard!'))
-        .catch(() => showToast(shareUrl));
-    } else {
-      showToast(shareUrl);
-    }
-  });
-
-  document.getElementById('reloadGameBtn').addEventListener('click', () => {
-    const iframe = document.getElementById('gameIframe');
-    if (iframe && currentGame) iframe.src = currentGame.url;
-  });
-
-  document.getElementById('fullscreenGameBtn').addEventListener('click', () => {
-    const wrapper = document.getElementById('gameFrameWrapper');
-    if (!wrapper) return;
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    } else if (wrapper.requestFullscreen) {
-      wrapper.requestFullscreen().catch(() => {});
-    }
-  });
-
-  document.getElementById('openPublishModalBtn').addEventListener('click', openPublishModal);
-  document.getElementById('closePublishModalBtn').addEventListener('click', closePublishModal);
-  document.getElementById('cancelPublishBtn').addEventListener('click', closePublishModal);
-  document.getElementById('publishForm').addEventListener('submit', handlePublishSubmit);
-
-  document.getElementById('reportGameBtn').addEventListener('click', openReportModal);
-  document.getElementById('closeReportModalBtn').addEventListener('click', closeReportModal);
-  document.getElementById('cancelReportBtn').addEventListener('click', closeReportModal);
-  document.getElementById('reportForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!currentGame || !currentUser) return;
-    const reason = document.getElementById('reportReasonInput').value.trim();
-    const errEl = document.getElementById('reportErrorMsg');
-    errEl.classList.add('hidden');
-
-    const res = await reportGameInDb(currentGame.id, currentUser.id, reason);
-    if (!res.ok) {
-      errEl.textContent = res.error;
-      errEl.classList.remove('hidden');
-      return;
-    }
-    closeReportModal();
-    showToast('Report submitted to moderators. Thank you!');
-  });
-}
-
-async function initApp() {
-  loadLocalProgressState();
-  updateDailyStreak();
-  updateXpBadge();
-  renderCategories();
-  renderPortalGrid();
-  bindEvents();
-
-  if (sb) {
-    currentUser = await getCurrentUser();
-    updateAuthUI();
-
-    sb.auth.onAuthStateChange(async (_event, session) => {
-      currentUser = session?.user || null;
-      updateAuthUI();
-      await syncStatsAndCloudCatalog();
-
-      if (currentUser && pendingPostAuthAction) {
-        const nextAction = pendingPostAuthAction;
-        pendingPostAuthAction = null;
-        closeAuthModal();
-        nextAction();
-      }
+  document.querySelectorAll('.modal-backdrop').forEach(bg => {
+    bg.addEventListener('click', (e) => {
+      if (e.target === bg) bg.classList.remove('open');
     });
-  }
+  });
 
-  await syncStatsAndCloudCatalog();
+  document.getElementById('openAuthBtn')?.addEventListener('click', () => openModal('authModal'));
+  document.getElementById('userProfileChip')?.addEventListener('click', () => openModal('authModal'));
 
-  // Deep link support (#game=<id>)
-  if (window.location.hash.startsWith('#game=')) {
-    const targetId = decodeURIComponent(window.location.hash.slice(6));
-    if (targetId) launchGame(targetId);
-  }
+  document.getElementById('tabLoginBtn')?.addEventListener('click', () => {
+    state.authMode = 'login';
+    document.getElementById('tabLoginBtn')?.classList.add('active');
+    document.getElementById('tabSignupBtn')?.classList.remove('active');
+    const userGroup = document.getElementById('usernameFieldGroup');
+    if (userGroup) userGroup.style.display = 'none';
+    const submitBtn = document.getElementById('authSubmitBtn');
+    if (submitBtn) submitBtn.textContent = '🚀 Sign In & Sync';
+  });
+
+  document.getElementById('tabSignupBtn')?.addEventListener('click', () => {
+    state.authMode = 'signup';
+    document.getElementById('tabSignupBtn')?.classList.add('active');
+    document.getElementById('tabLoginBtn')?.classList.remove('active');
+    const userGroup = document.getElementById('usernameFieldGroup');
+    if (userGroup) userGroup.style.display = 'block';
+    const submitBtn = document.getElementById('authSubmitBtn');
+    if (submitBtn) submitBtn.textContent = '✨ Create Arcade Account';
+  });
+
+  document.getElementById('authForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('authEmail')?.value.trim() || '';
+    const password = document.getElementById('authPassword')?.value || '';
+    const username = document.getElementById('authUsername')?.value.trim() || email.split('@')[0];
+
+    if (state.supabase) {
+      try {
+        if (state.authMode === 'signup') {
+          const { error } = await state.supabase.auth.signUp({
+            email,
+            password,
+            options: { data: { username } }
+          });
+          if (error) throw error;
+          showToast('🎉 Cloud account created! Check email or sign in.');
+        } else {
+          const { data, error } = await state.supabase.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          state.user = {
+            id: data.user.id,
+            email: data.user.email,
+            name: data.user.user_metadata?.username || username,
+            xp: 50
+          };
+        }
+      } catch (err) {
+        showToast('⚠️ ' + (err.message || 'Auth error'));
+        return;
+      }
+    } else {
+      state.user = { id: 'local-' + Date.now(), email, name: username, xp: 50 };
+    }
+
+    if (state.user) {
+      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(state.user));
+      updateUserUI();
+      closeModal('authModal');
+      showToast(`👋 Welcome, ${state.user.name}! (+50 XP)`);
+    }
+  });
+
+  document.getElementById('quickDemoLoginBtn')?.addEventListener('click', () => {
+    state.user = {
+      id: 'demo-player',
+      email: 'pro.gamer@novaarcade.io',
+      name: 'NovaPlayer',
+      xp: 120
+    };
+    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(state.user));
+    updateUserUI();
+    closeModal('authModal');
+    showToast('⚡ Signed in as NovaPlayer (Level 2)!');
+  });
+
+  document.getElementById('logoutBtn')?.addEventListener('click', async () => {
+    if (state.supabase) await state.supabase.auth.signOut();
+    state.user = null;
+    localStorage.removeItem(STORAGE_KEYS.USER);
+    updateUserUI();
+    closeModal('authModal');
+    showToast('👋 Signed out');
+  });
+
+  document.getElementById('openAddGameBtn')?.addEventListener('click', () => openModal('addGameModal'));
+
+  document.getElementById('addGameForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = document.getElementById('newGameTitle')?.value.trim() || '';
+    const embedUrl = document.getElementById('newGameUrl')?.value.trim() || '';
+    const category = document.getElementById('newGameCategory')?.value || 'Arcade';
+    const emoji = document.getElementById('newGameEmoji')?.value.trim() || '🎮';
+    const thumb = document.getElementById('newGameThumb')?.value.trim() || '';
+    const desc = document.getElementById('newGameDesc')?.value.trim() || 'Touch or Keyboard Controls';
+
+    const newGame = {
+      id: 'custom-' + Date.now(),
+      title,
+      category,
+      emoji,
+      thumb,
+      gradient: 'linear-gradient(135deg, #4361EE 0%, #EC4899 100%)',
+      badge: 'NEW',
+      size: '',
+      rating: 5.0,
+      plays: 1,
+      mobileReady: true,
+      controls: desc,
+      desc,
+      embedUrl
+    };
+
+    const existing = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_GAMES) || '[]');
+    existing.unshift(newGame);
+    localStorage.setItem(STORAGE_KEYS.CUSTOM_GAMES, JSON.stringify(existing));
+
+    if (state.supabase) {
+      try {
+        await state.supabase.from('games').insert([{
+          title,
+          embed_url: embedUrl,
+          category,
+          emoji,
+          thumb_url: thumb || null,
+          description: desc
+        }]);
+      } catch (err) {
+        console.warn('Cloud insert skipped:', err);
+      }
+    }
+
+    await logAdminNotification(state.supabase, {
+      event_type: 'new_game',
+      title: `New Game Added: ${title}`,
+      message: `Category: ${category} • URL: ${embedUrl}`,
+      metadata: { category, embedUrl }
+    });
+
+    mergeAllGames();
+    awardXP(100);
+    e.target.reset();
+    closeModal('addGameModal');
+    showToast(`🎉 "${title}" published! (+100 XP)`);
+  });
+
+  document.getElementById('cloudConfigBtn')?.addEventListener('click', () => openModal('cloudModal'));
+
+  document.getElementById('cloudConfigForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = document.getElementById('sbUrlInput')?.value.trim() || '';
+    const key = document.getElementById('sbKeyInput')?.value.trim() || '';
+    if (url && key) {
+      localStorage.setItem(STORAGE_KEYS.SB_URL, url);
+      localStorage.setItem(STORAGE_KEYS.SB_KEY, key);
+      initSupabaseClient();
+      closeModal('cloudModal');
+      showToast('☁️ Connected to Supabase Cloud!');
+    }
+  });
+
+  document.getElementById('disconnectCloudBtn')?.addEventListener('click', () => {
+    localStorage.removeItem(STORAGE_KEYS.SB_URL);
+    localStorage.removeItem(STORAGE_KEYS.SB_KEY);
+    state.supabase = null;
+    const urlInput = document.getElementById('sbUrlInput');
+    const keyInput = document.getElementById('sbKeyInput');
+    const banner = document.getElementById('cloudStatusBanner');
+    if (urlInput) urlInput.value = '';
+    if (keyInput) keyInput.value = '';
+    if (banner) {
+      banner.innerHTML = '<strong>Current Mode:</strong> Local Arcade Storage (Works offline immediately).';
+    }
+    mergeAllGames();
+    showToast('Disconnected from Cloud');
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (document.getElementById('playerOverlay')?.classList.contains('open')) {
+        closePlayer();
+      }
+      document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+    }
+  });
 }
 
-initApp();
+// Expose report helper if you want to trigger it from a report button/modal
+window.novaReportGame = async function ({ reason = 'Broken / Bug', details = '' } = {}) {
+  if (!state.currentGame) return;
+  try {
+    await submitPlayerReport(state.supabase, {
+      gameId: state.currentGame.id,
+      gameTitle: state.currentGame.title,
+      reason,
+      details,
+      reporterEmail: state.user?.email || 'guest'
+    });
+    showToast('🚨 Report sent to Admin Notification Center!');
+  } catch (err) {
+    showToast('⚠️ ' + (err.message || 'Could not send report'));
+  }
+};
+
+function boot() {
+  attachGlobalErrorReporter(() => state.supabase);
+  bindEvents();
+  mergeAllGames();
+  updateFavBadge();
+  updateUserUI();
+  initSupabaseClient();
+}
+
+boot();
