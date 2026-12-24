@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>NovaArcade — Instant Web & Mobile Arcade</title>
-<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="./tailwind.css" />
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -137,7 +137,6 @@ Exit
 <span>Back to Arcade</span>
 </button>
 <div class="flex items-center gap-2 flex-wrap">
-<span id="sessionTimerBadge" class="text-xs font-mono font-bold px-3 py-1.5 rounded-xl bg-slate-950/70 text-emerald-300 border border-white/15">00:00</span>
 <span id="playerCategoryBadge" class="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-slate-950/70 text-sky-300 border border-white/20">Action</span>
 <button type="button" id="theaterModeBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white border border-white/15 transition">
 <svg class="w-3.5 h-3.5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="2" y="4" width="20" height="16" rx="2"></rect></svg>
@@ -182,6 +181,10 @@ Exit
 <svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
 <span>Share</span>
 </button>
+<button type="button" id="reportGameBtn" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-rose-950 text-xs font-bold text-rose-300 border border-rose-500/30 transition active:scale-95">
+<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>
+<span id="reportGameBtnLabel">Report</span>
+</button>
 <button type="button" id="reloadGameBtn" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white transition active:scale-95">
 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
 <span>Reload</span>
@@ -191,14 +194,6 @@ Exit
 <span>Fullscreen</span>
 </button>
 </div>
-</div>
-<!-- Quick Player Notes / Scratchpad -->
-<div class="mt-3 bg-slate-950/75 border border-white/15 rounded-2xl p-3.5 backdrop-blur-md">
-<div class="flex items-center justify-between mb-1.5">
-<span class="text-xs font-black uppercase tracking-wider text-sky-300">Personal Game Notes & High Score Log</span>
-<span id="noteSavedStatus" class="text-[11px] text-slate-400">Auto-saved locally</span>
-</div>
-<textarea id="gameNotesTextarea" rows="2" placeholder="Save your personal high scores, tips, or level codes for this game..." class="w-full bg-slate-900/90 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 resize-none"></textarea>
 </div>
 </div>
 <!-- SIMILAR GAMES SIDEBAR (FIXED VISIBILITY & CATEGORY MATCHING) -->
@@ -389,6 +384,29 @@ Ask me to build a <strong>Driving Game</strong>, <strong>Space Shooter</strong>,
 </form>
 </div>
 </div>
+<!-- REPORT MODAL -->
+<div id="reportModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="reportModalTitle" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+<div class="bg-slate-900 border-2 border-white/20 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+<div class="flex items-center justify-between">
+<h2 id="reportModalTitle" class="text-lg font-black text-white">Report Game</h2>
+<button type="button" id="closeReportModalBtn" aria-label="Close report dialog" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+</button>
+</div>
+<p class="text-xs text-slate-300">Reporting: <strong id="reportGameTitleLabel" class="text-white">Game</strong></p>
+<form id="reportForm" class="space-y-3">
+<div>
+<label for="reportReasonInput" class="block text-xs font-bold text-slate-200 mb-1">Reason (broken link, unsafe content, spam) *</label>
+<textarea id="reportReasonInput" rows="3" required minlength="5" maxlength="300" placeholder="Describe the issue..." class="w-full bg-slate-950 border border-white/15 focus:border-sky-400 rounded-2xl px-3.5 py-2.5 text-sm text-white"></textarea>
+</div>
+<p id="reportErrorMsg" class="hidden text-xs font-bold text-rose-400 bg-rose-950/60 border border-rose-500/40 rounded-xl px-3 py-2"></p>
+<div class="flex items-center justify-end gap-2">
+<button type="button" id="cancelReportBtn" class="px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">Cancel</button>
+<button type="submit" id="submitReportBtn" class="px-5 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-400 text-white font-black text-xs sm:text-sm shadow-lg">Submit Report</button>
+</div>
+</form>
+</div>
+</div>
 <!-- AUTH MODAL -->
 <div id="nova-auth-modal" style="display:none; position:fixed; inset:0; z-index:60; background:rgba(2,6,23,0.82); backdrop-filter:blur(8px); align-items:center; justify-content:center; padding:16px;">
 <div style="background:#0f172a; border:2px solid rgba(255,255,255,0.18); border-radius:24px; max-width:400px; width:100%; padding:24px; color:white; box-shadow:0 24px 60px rgba(0,0,0,0.65);">
@@ -459,7 +477,6 @@ var STORAGE_CUSTOM = 'novaarcade_custom_games_v6';
 var STORAGE_LIKES = 'novaarcade_likes_v6';
 var STORAGE_RATINGS = 'novaarcade_ratings_v6';
 var STORAGE_RECENT = 'novaarcade_recent_v6';
-var STORAGE_NOTES = 'novaarcade_notes_v6';
 var STORAGE_XP = 'novaarcade_xp_v6';
 var STORAGE_STREAK = 'novaarcade_streak_v6';
 var STORAGE_KEY = 'novaarcade_openrouter_v6';
@@ -468,7 +485,6 @@ var cloudGames = [];
 var likedIds = {};
 var userRatings = {};
 var recentIds = [];
-var gameNotes = {};
 var playerXp = 0;
 var activeCategory = 'All Games';
 var sortMode = 'default';
@@ -477,8 +493,6 @@ var currentGame = null;
 var publishSourceMode = 'code';
 var isPhoneFrame = false;
 var isTheaterMode = false;
-var sessionSeconds = 0;
-var sessionTimerInterval = null;
 var initialized = false;
 var SUPABASE_URL = 'https://hadwcabmyvtjxmpctpjl.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_CNn6EarWkG8t7F1h3Hk9Tw_MWq1224p';
@@ -553,9 +567,13 @@ if (!sb) return;
 var sessionRes = await sb.auth.getSession();
 currentUser = sessionRes.data && sessionRes.data.session ? sessionRes.data.session.user : null;
 updateAuthUI();
+syncLiveData();
+loadCloudCommunityGames();
 sb.auth.onAuthStateChange(function (_event, session) {
 currentUser = session ? session.user : null;
 updateAuthUI();
+syncLiveData();
+loadCloudCommunityGames();
 });
 }
 async function loadCloudCommunityGames() {
@@ -716,7 +734,6 @@ try { var rawGames = localStorage.getItem(STORAGE_CUSTOM); if (rawGames) { var p
 try { var rawLikes = localStorage.getItem(STORAGE_LIKES); if (rawLikes) { likedIds = JSON.parse(rawLikes) || {}; } } catch (e) { likedIds = {}; }
 try { var rawRatings = localStorage.getItem(STORAGE_RATINGS); if (rawRatings) { userRatings = JSON.parse(rawRatings) || {}; } } catch (e) { userRatings = {}; }
 try { var rawRecent = localStorage.getItem(STORAGE_RECENT); if (rawRecent) { recentIds = JSON.parse(rawRecent) || []; } } catch (e) { recentIds = []; }
-try { var rawNotes = localStorage.getItem(STORAGE_NOTES); if (rawNotes) { gameNotes = JSON.parse(rawNotes) || {}; } } catch (e) { gameNotes = {}; }
 try { playerXp = Number(localStorage.getItem(STORAGE_XP)) || 0; } catch (e) { playerXp = 0; }
 try {
 var savedKey = localStorage.getItem(STORAGE_KEY);
@@ -764,7 +781,6 @@ try { localStorage.setItem(STORAGE_RECENT, JSON.stringify(recentIds)); } catch (
 function saveCustomGames() { try { localStorage.setItem(STORAGE_CUSTOM, JSON.stringify(customGames)); } catch (e) { showToast('Storage warning: active in current session.'); } }
 function saveLikes() { try { localStorage.setItem(STORAGE_LIKES, JSON.stringify(likedIds)); } catch (e) {} }
 function saveRatings() { try { localStorage.setItem(STORAGE_RATINGS, JSON.stringify(userRatings)); } catch (e) {} }
-function saveNotes() { try { localStorage.setItem(STORAGE_NOTES, JSON.stringify(gameNotes)); } catch (e) {} }
 function getAllGames() { return cloudGames.concat(customGames).concat(DEFAULT_GAMES); }
 function showToast(msg) {
 var container = document.getElementById('toastContainer');
@@ -774,48 +790,31 @@ el.textContent = msg;
 container.appendChild(el);
 setTimeout(function () { el.style.opacity = '0'; setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 300); }, 2800);
 }
-function startSessionTimer() {
-stopSessionTimer();
-sessionSeconds = 0;
-var badge = document.getElementById('sessionTimerBadge');
-if (badge) badge.textContent = '00:00';
-sessionTimerInterval = setInterval(function () {
-sessionSeconds++;
-var m = Math.floor(sessionSeconds / 60);
-var s = sessionSeconds % 60;
-if (badge) badge.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
-}, 1000);
-}
-function stopSessionTimer() {
-if (sessionTimerInterval) {
-clearInterval(sessionTimerInterval);
-sessionTimerInterval = null;
-}
-}
 function switchMainView(view) {
 var portalView = document.getElementById('portalView');
 var playerView = document.getElementById('playerView');
 var devView = document.getElementById('devView');
 var navPortalBtn = document.getElementById('navPortalBtn');
 var navDevBtn = document.getElementById('navDevBtn');
+var NAV_PORTAL_ACTIVE = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-sky-400 text-slate-950 shadow-md';
+var NAV_IDLE = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition text-slate-200 hover:text-white hover:bg-white/10';
+var NAV_DEV_ACTIVE = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-fuchsia-500 text-white shadow-md';
 portalView.classList.add('hidden'); playerView.classList.add('hidden'); devView.classList.add('hidden');
 if (view === 'portal') {
-stopSessionTimer();
 document.getElementById('gameIframe').src = 'about:blank'; document.getElementById('gameIframe').removeAttribute('srcdoc');
 currentGame = null; portalView.classList.remove('hidden');
-navPortalBtn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-sky-400 text-slate-950 shadow-md';
-navDevBtn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition text-slate-200 hover:text-white hover:bg-white/10';
+if (navPortalBtn) navPortalBtn.className = NAV_PORTAL_ACTIVE;
+if (navDevBtn) navDevBtn.className = NAV_IDLE;
 renderPortalGrid();
 } else if (view === 'player') {
 playerView.classList.remove('hidden');
-navPortalBtn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-sky-400 text-slate-950 shadow-md';
-navDevBtn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition text-slate-200 hover:text-white hover:bg-white/10';
+if (navPortalBtn) navPortalBtn.className = NAV_PORTAL_ACTIVE;
+if (navDevBtn) navDevBtn.className = NAV_IDLE;
 } else if (view === 'dev') {
-stopSessionTimer();
 document.getElementById('gameIframe').src = 'about:blank'; document.getElementById('gameIframe').removeAttribute('srcdoc');
 currentGame = null; devView.classList.remove('hidden');
-navDevBtn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-fuchsia-500 text-white shadow-md';
-navPortalBtn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition text-slate-200 hover:text-white hover:bg-white/10';
+if (navDevBtn) navDevBtn.className = NAV_DEV_ACTIVE;
+if (navPortalBtn) navPortalBtn.className = NAV_IDLE;
 runDevPreview(); renderCustomGamesManager();
 }
 }
@@ -860,13 +859,9 @@ return matchesCat && matchesQuery;
 if (activeCategory === 'Recent') {
 filtered.sort(function (a, b) { return recentIds.indexOf(a.id) - recentIds.indexOf(b.id); });
 } else if (sortMode === 'rating') {
-filtered.sort(function (a, b) {
-var ra = userRatings[a.id] || a.rating || 4.5;
-var rb = userRatings[b.id] || b.rating || 4.5;
-return rb - ra;
-});
+filtered.sort(function (a, b) { return displayRating(b) - displayRating(a); });
 } else if (sortMode === 'likes') {
-filtered.sort(function (a, b) { return (b.likes || 0) - (a.likes || 0); });
+filtered.sort(function (a, b) { return displayLikes(b) - displayLikes(a); });
 } else if (sortMode === 'az') {
 filtered.sort(function (a, b) { return a.title.localeCompare(b.title); });
 }
@@ -885,7 +880,7 @@ var badgeRow = document.createElement('div'); badgeRow.className = 'flex items-c
 var catTag = document.createElement('span'); catTag.className = 'text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-400/90 text-slate-950';
 catTag.textContent = game.isCloud ? 'CLOUD LIVE' : (game.isCustom ? 'LIVE USER' : game.category);
 badgeRow.appendChild(catTag);
-var ratingVal = userRatings[game.id] || game.rating || 4.5;
+var ratingVal = displayRating(game);
 var ratingBadge = document.createElement('span');
 ratingBadge.className = 'text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-400/90 text-slate-950 flex items-center gap-0.5';
 ratingBadge.innerHTML = '★ ' + Number(ratingVal).toFixed(1);
@@ -907,7 +902,6 @@ currentGame = game;
 recordRecentGame(game.id);
 addXp(10);
 switchMainView('player');
-startSessionTimer();
 var iframe = document.getElementById('gameIframe');
 if (game.htmlCode) {
 iframe.removeAttribute('src'); iframe.srcdoc = game.htmlCode; document.getElementById('openExternalBtn').classList.add('hidden');
@@ -917,17 +911,194 @@ iframe.removeAttribute('srcdoc'); iframe.src = game.url; document.getElementById
 document.getElementById('playerGameTitle').textContent = game.title;
 document.getElementById('playerCategoryBadge').textContent = game.category;
 document.getElementById('playerGameSubtitle').textContent = 'By ' + (game.developer || 'Unknown Developer') + ' • ' + (game.isCustom ? 'Community Live' : 'NovaArcade Verified');
-var notesArea = document.getElementById('gameNotesTextarea');
-if (notesArea) notesArea.value = gameNotes[game.id] || '';
 var iconBox = document.getElementById('playerIconBox'); iconBox.innerHTML = ''; iconBox.appendChild(createTileArtworkElement(game));
-updateLikeUI(); updateRatingUI(); renderSimilarGames(game); window.scrollTo({ top: 0, behavior: 'smooth' });
+updateLikeUI(); updateRatingUI(); updateReportUI(); renderSimilarGames(game); window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+// ---- Live likes, ratings & reports (Supabase: game_stats_summary view + game_likes / game_ratings / game_reports tables) ----
+var statsByGame = {};
+var reportedIds = {};
+function clampRatingValue(v) { var n = Number(v); if (!isFinite(n)) return 0; return Math.max(0, Math.min(5, Math.round(n * 100) / 100)); }
+function liveStatsFor(game) { if (!game) return null; return statsByGame[String(game.id)] || null; }
+function ensureLiveStats(gameId) {
+if (!statsByGame[gameId]) statsByGame[gameId] = { likeCount: 0, ratingCount: 0, avgRating: 0 };
+return statsByGame[gameId];
+}
+function displayLikes(game) {
+if (!game) return 0;
+var s = liveStatsFor(game);
+var base = (game.isCustom || game.isCloud) ? 0 : Math.max(0, Number(game.likes) || 0);
+return base + (s ? s.likeCount : 0);
+}
+function displayRating(game) {
+if (!game) return 4.5;
+var s = liveStatsFor(game);
+if (s && s.ratingCount > 0) return s.avgRating;
+return Number(game.rating) || 4.5;
+}
+function displayRatingCount(game) { var s = liveStatsFor(game); return s ? s.ratingCount : 0; }
+function statsFromSummaryRows(rows) {
+var next = {};
+(rows || []).forEach(function (row) {
+next[String(row.game_id)] = { likeCount: Math.max(0, Number(row.like_count) || 0), ratingCount: Math.max(0, Number(row.rating_count) || 0), avgRating: clampRatingValue(row.avg_rating) };
+});
+return next;
+}
+async function syncLiveData() {
+if (!sb) return;
+var uid = currentUser ? currentUser.id : null;
+try {
+var results = await Promise.all([
+sb.from('game_stats_summary').select('game_id, like_count, rating_count, avg_rating'),
+uid ? sb.from('game_likes').select('game_id').eq('user_id', uid) : Promise.resolve({ data: null }),
+uid ? sb.from('game_ratings').select('game_id, rating').eq('user_id', uid) : Promise.resolve({ data: null }),
+uid ? sb.from('game_reports').select('game_id').eq('reporter_id', uid) : Promise.resolve({ data: null })
+]);
+var summaryRes = results[0], likesRes = results[1], ratingsRes = results[2], reportsRes = results[3];
+var nextStats = (summaryRes && !summaryRes.error && Array.isArray(summaryRes.data)) ? statsFromSummaryRows(summaryRes.data) : {};
+var pushed = false;
+if (uid && likesRes && !likesRes.error && Array.isArray(likesRes.data)) {
+var serverLikes = {};
+likesRes.data.forEach(function (row) { serverLikes[String(row.game_id)] = true; });
+// Push likes made while signed out on this device up to the shared table
+var pushLikes = Object.keys(likedIds).filter(function (id) { return likedIds[id] && !serverLikes[id]; });
+if (pushLikes.length) {
+var ins = await sb.from('game_likes').insert(pushLikes.map(function (id) { return { game_id: id, user_id: uid }; }));
+if (!ins.error) { pushLikes.forEach(function (id) { serverLikes[id] = true; }); pushed = true; }
+}
+likedIds = serverLikes; saveLikes();
+}
+if (uid && ratingsRes && !ratingsRes.error && Array.isArray(ratingsRes.data)) {
+var serverRatings = {};
+ratingsRes.data.forEach(function (row) { serverRatings[String(row.game_id)] = Number(row.rating) || 0; });
+var pushRatings = Object.keys(userRatings).filter(function (id) { return userRatings[id] && !serverRatings[id]; });
+if (pushRatings.length) {
+var up = await sb.from('game_ratings').upsert(pushRatings.map(function (id) { return { game_id: id, user_id: uid, rating: userRatings[id], updated_at: new Date().toISOString() }; }), { onConflict: 'game_id,user_id' });
+if (!up.error) { pushRatings.forEach(function (id) { serverRatings[id] = userRatings[id]; }); pushed = true; }
+}
+userRatings = serverRatings; saveRatings();
+}
+if (uid && reportsRes && !reportsRes.error && Array.isArray(reportsRes.data)) {
+var nextReports = {};
+reportsRes.data.forEach(function (row) { nextReports[String(row.game_id)] = true; });
+reportedIds = nextReports;
+} else if (!uid) {
+reportedIds = {};
+}
+if (pushed) {
+var again = await sb.from('game_stats_summary').select('game_id, like_count, rating_count, avg_rating');
+if (!again.error && Array.isArray(again.data)) nextStats = statsFromSummaryRows(again.data);
+}
+statsByGame = nextStats;
+renderPortalGrid();
+if (currentGame) { updateLikeUI(); updateRatingUI(); updateReportUI(); }
+} catch (e) {}
+}
+function requireSignedIn(message) {
+if (currentUser) return true;
+showToast(message);
+if (window.openAuthModal) window.openAuthModal();
+return false;
+}
+function updateReportUI() {
+var btn = document.getElementById('reportGameBtn'); var label = document.getElementById('reportGameBtnLabel');
+if (!btn || !label || !currentGame) return;
+var reported = Boolean(reportedIds[String(currentGame.id)]);
+label.textContent = reported ? 'Reported' : 'Report';
+btn.className = reported
+? 'inline-flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-rose-950/60 text-xs font-bold text-rose-400/70 border border-rose-500/30 transition cursor-default'
+: 'inline-flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-rose-950 text-xs font-bold text-rose-300 border border-rose-500/30 transition active:scale-95';
+}
+function openReportModal() {
+if (!currentGame) return;
+if (!requireSignedIn('Sign in to report a game.')) return;
+if (reportedIds[String(currentGame.id)]) { showToast('You have already reported this game.'); return; }
+document.getElementById('reportGameTitleLabel').textContent = currentGame.title;
+document.getElementById('reportReasonInput').value = '';
+var err = document.getElementById('reportErrorMsg'); err.classList.add('hidden'); err.textContent = '';
+var modal = document.getElementById('reportModal'); modal.classList.remove('hidden'); modal.setAttribute('aria-hidden', 'false');
+setTimeout(function () { document.getElementById('reportReasonInput').focus(); }, 50);
+}
+function closeReportModal() {
+var modal = document.getElementById('reportModal'); modal.classList.add('hidden'); modal.setAttribute('aria-hidden', 'true');
+}
+async function submitGameReport(payload) {
+if (!currentGame || !sb) return { ok: false, error: 'Cloud sync is not connected yet.' };
+try {
+var res = await sb.from('game_reports').insert([{ game_id: currentGame.id, reporter_id: currentUser.id, reason: String(payload.reason || '').trim().slice(0, 300) }]);
+if (res.error) {
+if (res.error.code === '23505') return { ok: false, error: 'You have already reported this game.' };
+return { ok: false, error: res.error.message || 'Report was rejected by the database.' };
+}
+} catch (e) {
+return { ok: false, error: 'Network error. Check your connection and try again.' };
+}
+reportedIds[String(currentGame.id)] = true;
+updateReportUI();
+return { ok: true };
+}
+async function toggleCurrentGameLike() {
+if (!currentGame || !sb) return;
+if (!requireSignedIn('Sign in to like games — likes sync for every player.')) return;
+var game = currentGame;
+var gameId = String(game.id);
+var wasLiked = Boolean(likedIds[gameId]);
+var stats = ensureLiveStats(gameId);
+if (wasLiked) delete likedIds[gameId]; else likedIds[gameId] = true;
+stats.likeCount = Math.max(0, stats.likeCount + (wasLiked ? -1 : 1));
+saveLikes();
+updateLikeUI(); renderPortalGrid();
+if (!wasLiked) addXp(15, 'Liked ' + game.title + '!');
+var res;
+try {
+if (wasLiked) res = await sb.from('game_likes').delete().match({ game_id: game.id, user_id: currentUser.id });
+else res = await sb.from('game_likes').insert([{ game_id: game.id, user_id: currentUser.id }]);
+} catch (e) { res = { error: { message: 'Network error. Check your connection.' } }; }
+if (res.error && res.error.code !== '23505') {
+if (wasLiked) likedIds[gameId] = true; else delete likedIds[gameId];
+stats.likeCount = Math.max(0, stats.likeCount + (wasLiked ? 1 : -1));
+saveLikes();
+updateLikeUI(); renderPortalGrid();
+showToast('Could not save like: ' + (res.error.message || 'try again'));
+}
+}
+async function rateCurrentGame(ratingVal) {
+if (!currentGame || !sb) return;
+if (!requireSignedIn('Sign in to rate games — ratings sync for every player.')) return;
+var game = currentGame;
+var gameId = String(game.id);
+var prev = userRatings[gameId] ? Number(userRatings[gameId]) : null;
+var stats = ensureLiveStats(gameId);
+var prevAvg = stats.avgRating, prevCount = stats.ratingCount;
+userRatings[gameId] = ratingVal;
+if (prev !== null && stats.ratingCount > 0) stats.avgRating = clampRatingValue((stats.avgRating * stats.ratingCount - prev + ratingVal) / stats.ratingCount);
+else if (prev !== null) stats.avgRating = ratingVal;
+else { stats.avgRating = clampRatingValue((stats.avgRating * stats.ratingCount + ratingVal) / (stats.ratingCount + 1)); stats.ratingCount += 1; }
+saveRatings();
+updateRatingUI(); renderPortalGrid();
+if (prev !== ratingVal) addXp(10, 'Rated ' + ratingVal + ' stars!');
+var res;
+try {
+res = await sb.from('game_ratings').upsert({ game_id: game.id, user_id: currentUser.id, rating: ratingVal, updated_at: new Date().toISOString() }, { onConflict: 'game_id,user_id' });
+} catch (e) { res = { error: { message: 'Network error.' } }; }
+if (res.error) {
+if (prev !== null) userRatings[gameId] = prev; else delete userRatings[gameId];
+stats.avgRating = prevAvg; stats.ratingCount = prevCount;
+saveRatings();
+updateRatingUI(); renderPortalGrid();
+showToast('Could not save rating: ' + (res.error.message || 'try again'));
+return;
+}
+showToast(prev === ratingVal ? 'Rating saved: ' + ratingVal + ' stars' : 'Rated ' + ratingVal + ' stars!');
+syncLiveData();
 }
 function updateRatingUI() {
 if (!currentGame) return;
-var currentRating = userRatings[currentGame.id] || currentGame.rating || 4.5;
-document.getElementById('avgRatingText').textContent = Number(currentRating).toFixed(1);
+var shown = displayRating(currentGame);
+var count = displayRatingCount(currentGame);
+document.getElementById('avgRatingText').textContent = Number(shown).toFixed(1) + (count > 0 ? ' (' + count + ')' : '');
 var stars = document.querySelectorAll('#starRatingContainer svg');
-var activeStars = Math.round(currentRating);
+var own = Number(userRatings[currentGame.id]) || 0;
+var activeStars = own > 0 ? own : Math.round(shown);
 for (var i = 0; i < stars.length; i++) {
 if (i < activeStars) {
 stars[i].style.color = '#fbbf24';
@@ -965,8 +1136,7 @@ container.appendChild(card);
 function updateLikeUI() {
 if (!currentGame) return;
 var isLiked = Boolean(likedIds[currentGame.id]);
-var count = (currentGame.likes || 100) + (isLiked ? 1 : 0);
-document.getElementById('likeCountText').textContent = String(count);
+document.getElementById('likeCountText').textContent = String(displayLikes(currentGame));
 var heart = document.getElementById('likeHeartIcon'); heart.setAttribute('fill', isLiked ? 'currentColor' : 'none');
 }
 function switchDevSubTab(tab) {
@@ -1250,7 +1420,8 @@ card.appendChild(left); card.appendChild(actions); list.appendChild(card);
 function bindEvents() {
 document.getElementById('brandHomeBtn').addEventListener('click', function () { activeCategory = 'All Games'; searchQuery = ''; document.getElementById('searchInput').value = ''; renderCategories(); switchMainView('portal'); });
 document.getElementById('navPortalBtn').addEventListener('click', function () { switchMainView('portal'); });
-document.getElementById('navDevBtn').addEventListener('click', function () { switchMainView('dev'); });
+var navDevBtnEl = document.getElementById('navDevBtn');
+if (navDevBtnEl) navDevBtnEl.addEventListener('click', function () { switchMainView('dev'); });
 document.getElementById('portalBuildBtn').addEventListener('click', function () { switchMainView('dev'); });
 document.getElementById('sortSelect').addEventListener('change', function (e) {
 sortMode = e.target.value;
@@ -1280,11 +1451,6 @@ showToast('Share link: ' + shareUrl);
 showToast('Share link: ' + shareUrl);
 }
 });
-document.getElementById('gameNotesTextarea').addEventListener('input', function (e) {
-if (!currentGame) return;
-gameNotes[currentGame.id] = e.target.value;
-saveNotes();
-});
 document.getElementById('downloadSingleHtmlBtn').addEventListener('click', function () {
 var code = document.getElementById('gameCodeTextarea').value.trim();
 if (!code) { showToast('Editor is empty!'); return; }
@@ -1303,14 +1469,7 @@ var starSvgs = document.querySelectorAll('#starRatingContainer svg');
 for (var s = 0; s < starSvgs.length; s++) {
 (function (index) {
 starSvgs[index].addEventListener('click', function () {
-if (!currentGame) return;
-var ratingVal = index + 1;
-userRatings[currentGame.id] = ratingVal;
-saveRatings();
-updateRatingUI();
-addXp(10, 'Rated ' + ratingVal + ' stars!');
-showToast('Rated ' + ratingVal + ' stars!');
-renderPortalGrid();
+rateCurrentGame(index + 1);
 });
 })(s);
 }
@@ -1318,7 +1477,25 @@ document.getElementById('searchInput').addEventListener('input', function (e) { 
 document.getElementById('resetFiltersBtn').addEventListener('click', function () { activeCategory = 'All Games'; searchQuery = ''; document.getElementById('searchInput').value = ''; renderCategories(); renderPortalGrid(); });
 document.getElementById('backToArcadeBtn').addEventListener('click', function () { switchMainView('portal'); });
 document.getElementById('openExternalBtn').addEventListener('click', function () { if (currentGame && currentGame.url) { window.open(currentGame.url, '_blank', 'noopener,noreferrer'); } });
-document.getElementById('likeGameBtn').addEventListener('click', function () { if (!currentGame) return; if (likedIds[currentGame.id]) { delete likedIds[currentGame.id]; } else { likedIds[currentGame.id] = true; addXp(15, 'Added to Favorites!'); } saveLikes(); updateLikeUI(); });
+document.getElementById('likeGameBtn').addEventListener('click', function () { toggleCurrentGameLike(); });
+document.getElementById('reportGameBtn').addEventListener('click', openReportModal);
+document.getElementById('closeReportModalBtn').addEventListener('click', closeReportModal);
+document.getElementById('cancelReportBtn').addEventListener('click', closeReportModal);
+document.getElementById('reportForm').addEventListener('submit', async function (e) {
+e.preventDefault();
+var reasonEl = document.getElementById('reportReasonInput');
+var errEl = document.getElementById('reportErrorMsg');
+var reason = reasonEl.value.trim();
+errEl.classList.add('hidden'); errEl.textContent = '';
+if (reason.length < 5) { errEl.textContent = 'Please provide at least 5 characters explaining the issue.'; errEl.classList.remove('hidden'); return; }
+var submitBtn = document.getElementById('submitReportBtn');
+if (submitBtn) submitBtn.disabled = true;
+var res = await submitGameReport({ reason: reason });
+if (submitBtn) submitBtn.disabled = false;
+if (!res.ok) { errEl.textContent = res.error; errEl.classList.remove('hidden'); return; }
+closeReportModal();
+showToast('Report submitted to moderators. Thank you!');
+});
 document.getElementById('reloadGameBtn').addEventListener('click', function () { if (!currentGame) return; var iframe = document.getElementById('gameIframe'); if (currentGame.htmlCode) { iframe.srcdoc = currentGame.htmlCode; } else { iframe.src = currentGame.url; } showToast('Reloaded ' + currentGame.title); });
 document.getElementById('fullscreenGameBtn').addEventListener('click', function () { var wrapper = document.getElementById('gameFrameWrapper'); if (wrapper.requestFullscreen) { wrapper.requestFullscreen(); } else if (wrapper.webkitRequestFullscreen) { wrapper.webkitRequestFullscreen(); } else { showToast('Use your browser fullscreen option on mobile Safari.'); } });
 document.getElementById('subTabAiBtn').addEventListener('click', function () { switchDevSubTab('ai'); });
@@ -1379,7 +1556,6 @@ function initApp() {
 if (initialized) return; initialized = true; loadState();
 document.getElementById('gameCodeTextarea').value = getStarterTouchGameHtml(); updateCharCount(); bindEvents(); renderCategories(); renderPortalGrid(); renderCustomGamesManager();
 initSupabaseAuth();
-loadCloudCommunityGames();
 }
 if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', initApp); } else { initApp(); }
 initApp();
