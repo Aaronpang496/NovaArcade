@@ -1,6 +1,6 @@
 # 🕹️ NovaArcade
 
-<a href="https://lounge.ai"><img src="https://lounge.ai" alt="Aaron Pang on AI Lounge" height="28"></a>
+<a href="https://lounge.ai/@aaronpang496"><img src="https://lounge.ai/api/badge/aaronpang496" alt="Aaron Pang on AI Lounge" height="28"></a>
 
 **An entire 1990s shopping-mall arcade shoved into a single browser tab—zero quarters required, zero 4 GB App Store updates, and zero tolerance for "Watch a 30-second ad to continue."** 🪙🚫
 
