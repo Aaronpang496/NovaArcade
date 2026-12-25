@@ -1,50 +1,51 @@
 # 🕹️ NovaArcade
 
-<a href="https://lounge.ai/@aaronpang496"><img src="https://lounge.ai/api/badge/aaronpang496" alt="Aaron Pang on AI Lounge" height="28"></a>
+<a href="https://lounge.ai"><img src="https://lounge.ai" alt="Aaron Pang on AI Lounge" height="28"></a>
 
-**An instant web & mobile HTML5 arcade powered by Supabase and GitHub Pages—because app stores take a 30% cut and I have `$0.00` in server budget.** 📱🔥
+**An entire 1990s shopping-mall arcade shoved into a single browser tab—zero quarters required, zero 4 GB App Store updates, and zero tolerance for "Watch a 30-second ad to continue."** 🪙🚫
 
-👉 **Play with it before anyone realizes there is no App Store here:** https://github.io
+👉 **Insert Imaginary Coin Here:** https://aaronpang496.github.io/NovaArcade/
 
-*(Yes, built by the same Secondary 1 student on an iPad who made Prisma AI. No, I still don't have a LinkedIn.)*
-
----
-
-## 🤔 What Even Is This?
-
-NovaArcade is a fast, mobile-first browser arcade living rent-free on GitHub Pages—backed by Supabase for real-time accounts, ratings, and likes. 🏠✨
-
-There is **no App Store download** 📲. There are **no 2 GB updates** ⏳. There is **no** *"Watch a 30-second unskippable ad to respawn"* nonsense 📺. You open the URL, tap a tile, and immediately play procedural 3D racers, arcade classics, and touch-friendly mini-games right in your browser—whether you're on an iPhone, iPad, or desktop. 🎮⚡
+*(Side effects may include mysteriously losing 45 minutes during study hall and explaining to your teacher why your iPad is making 8-bit laser noises.)*
 
 ---
 
-## 🚀 Features (Allegedly)
+## 👾 Wait, Why Does This Exist?
 
-### 1. 🎮 16 Curated Instant-Play Games
-* ⚡ **Zero-Wait Browser Gaming:** Jump straight into **Action**, **Racing & Vehicles** (including pure-code 3D racers like *Velocity Zero*), **Puzzle & Strategy**, and **Sandbox & Sim** titles.
-* 📱 **Touch & Desktop Native:** Engineered so every game feels natural whether you're tapping on a phone/iPad screen or smashing arrow keys on a keyboard.
-* 🔍 **Smart Sorting & Discovery:** Browse and sort the arcade by **Featured**, **Top Rated**, **Most Liked**, or **A to Z**.
+Mobile gaming in 2026 is 10% gameplay and 90% closing pop-up banners for fake gems. 💎🗑️
 
-### 2. ☁️ Supabase Auth & Live Community Sync
-* 🔑 **Optional Accounts (GitHub & Email):** Play immediately as a guest with zero friction, or sign in via Supabase Auth (GitHub OAuth or Email) to sync your arcade profile across devices.
-* ⭐ **Real-Time Ratings & Likes:** Drop `1–5` star ratings and likes that sync live across all players via Supabase PostgreSQL.
-* 🏆 **Arcade Rank & XP:** Earn XP as you play and rate games, level up from **Rookie**, and keep a daily play streak alive.
-
-### 3. 🎬 Action Theater Mode
-* 🖥️ **Distraction-Free Arcade Cabinet:** Launch any game inline with one-click **Fullscreen**, **Reload**, **Open in New Tab**, live star ratings, and similar-game recommendations.
-
-### 4. 🎨 Pure-Code Procedural Assets (Zero Bloat)
-* 🏎️ **100% Code-Generated Worlds:** Games like **Velocity Zero** (featuring an 11-car 3D showroom, AI Grid Race, Zen Cruise, Time Trial, and a built-in Track Builder) generate their 3D vehicles, tracks, and retro Web Audio sound effects purely through code—meaning tiny file sizes, instant loading, and zero third-party asset bloat. 🔊✨
+**NovaArcade** brings back the golden rule of arcade cabinets: you walk up, hit start, and you are playing in **0.4 seconds**. No downloads, no Unity splash screens, no forced tutorials teaching you how to swipe left. Just 16 instant-play HTML5 games running straight out of your browser on phone, iPad, or desktop. ⚡📱
 
 ---
 
-## ⚠️ Known "Features" (Do Not Open an Issue For These)
-* 🌐 **100% Browser-Native:** Everything runs on client-side HTML5, Canvas, WebGL/Three.js, and the Web Audio API. If your phone battery drops 15% after an hour of 3D racing, that's a feature. 🔋
-* 🎲 **No Uptime Guarantee:** If GitHub Pages and Supabase both decide to take a nap at the exact same time, go outside and touch some grass. 🌳☀️
+## 🎯 What's Inside the Cabinet?
+
+### 1. 🏎️ 16 Hand-Picked Games (Zero Filler)
+* 🕹️ **Four Arcade Zones:** Jump between **Action**, **Racing & Vehicles**, **Puzzle & Strategy**, and **Sandbox & Sim** without waiting for a loading bar to contemplate its life choices.
+* 👆 **Thumb-Proof Controls:** Designed so you can play one-handed on a train with your thumb *or* mash WASD on a keyboard like you're trying to break the switches.
+* 🧭 **Instant Sorting:** Flip between **Featured**, **Top Rated**, **Most Liked**, or **A to Z** when you can't decide what to play first.
+
+### 2. ☁️ Supabase Cloud Memory Card
+Remember blowing on a memory card so your high scores wouldn't vanish? Supabase does that without the lung damage. 🌬️💾
+* 🪪 **Play as a Guest or Sign In:** Zero login wall to start playing—or connect via **GitHub / Email** (Supabase Auth) to save your stats across devices.
+* ⭐ **Live Crowd Judgment:** Rate games (`1–5` stars) and smash the Like button; every vote updates live in PostgreSQL so everyone can see which games actually slap.
+* 🔥 **Arcade Rank & Streaks:** Grind XP from **Rookie** tier and keep your daily streak alive before midnight resets your honor.
+
+### 3. 🎬 Action Theater (Fullscreen Mode)
+* 🖥️ **Maximum Immersion:** Pop any game into **Action Theater** with one-tap **Fullscreen**, instant **Restart** (for when you crash on turn one), **Open in New Tab**, and related game picks.
+
+### 4. 🧬 100% Math-Generated 3D Worlds
+* 🛠️ **No Bloated 3D File Downloads:** In games like **Velocity Zero** (11-car 3D showroom, AI Grid Race, Zen Cruise, Time Trial, and custom Track Builder), every car chassis, mountain, and retro synth explosion is generated purely by JavaScript math and the Web Audio API. Your Wi-Fi will barely notice it happened. 📉🔊
 
 ---
 
-## 🧰 Tech Stack
-* 🎨 **Frontend:** Pure HTML5, CSS3, Vanilla JavaScript, Canvas & Three.js (GitHub Pages)
-* ⚡ **Backend & Auth:** Supabase (Auth + PostgreSQL sync for likes, ratings & XP)
-* 🔊 **Audio:** Zero-asset Web Audio API synthesizer
+## 🚨 Official Arcade House Rules
+* 🔋 **Battery Disclaimer:** Running 60fps Three.js shaders on an iPad screen at max brightness is between you and your charger.
+* 🤫 **Stealth Mode:** Always check your volume slider before launching a synth-wave racer in a quiet room.
+
+---
+
+## 🔧 Under the Hood
+* 🎨 **Cabinet & Games:** HTML5, CSS3, Vanilla JS, Canvas & Three.js (GitHub Pages)
+* ⚡ **High-Score & Auth Backend:** Supabase (Auth + PostgreSQL)
+* 🎹 **Sound Chip:** Pure Web Audio API oscillator magic
